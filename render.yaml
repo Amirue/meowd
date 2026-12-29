@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: meowd
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: BOARD_TTL_HOURS
+        value: "24"

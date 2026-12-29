@@ -1,0 +1,213 @@
+# Meowd — architecture & decisions
+
+This document goes one level deeper than the README: data model, request flows, how failures are handled, the security/privacy posture, and how the system would evolve beyond the MVP.
+
+---
+
+## 1. Context
+
+```
+┌──────────────────────┐          ┌────────────────────────────────────────────┐          ┌────────────────────┐
+│ Participant (phone)  │  HTTPS   │  Render Web Service (single Node 24 process)│  HTTPS   │  cataas.com        │
+│  /j/:code            │ ───────► │                                            │ ───────► │  /cat/{tag}/says/  │
+│  React + SSE         │ ◄─────── │  Express 5 API                              │ ◄─────── │  {text}?json=true  │
+└──────────────────────┘          │   • boards / rounds / participants          │          │  /cat/{tag}        │
+┌──────────────────────┐          │   • previews + rate limits                  │          │  /api/cats         │
+│ Host / big screen    │ ◄─────── │   • SSE fan-out (in-memory)                 │          └────────────────────┘
+│  /host/:code         │  HTTPS   │   • static React build                      │
+│  /board/:code        │          │                                            │
+└──────────────────────┘          │  SQLite (data/meowd.db)   Media cache       │
+                                  │  (WAL, node:sqlite)       (data/media/*)    │
+                                  └────────────────────────────────────────────┘
+```
+
+- **One deployable unit.** The Node process serves the API, the SSE stream, cached media and the built React client. One Render web service, one port, one health check.
+- **The Cataas client is isolated** behind `CataasLike` (`resolveMoodCat(moodId, caption) → ResolvedCat | null`), so tests inject a fake, and a future provider swap is a one-file change.
+
+---
+
+## 2. Data model
+
+```sql
+boards (
+  code        TEXT PRIMARY KEY,          -- 5 chars from ABCDEFGHJKLMNPQRSTUVWXYZ23456789
+  host_key    TEXT NOT NULL,             -- 24 random bytes, base64url; only the creator's browser holds it
+  prompt      TEXT NOT NULL,             -- current round's prompt
+  template    TEXT NOT NULL,             -- checkin | retro | pulse | custom
+  round       INTEGER NOT NULL DEFAULT 1,
+  status      TEXT NOT NULL DEFAULT 'open',  -- open | closed
+  version     INTEGER NOT NULL DEFAULT 0,    -- bumped on every state change; drives SSE invalidation
+  created_at  INTEGER NOT NULL,          -- epoch ms
+  expires_at  INTEGER NOT NULL           -- created_at + 24h (DEMO: 7d)
+)
+
+participants (
+  board_id     TEXT NOT NULL REFERENCES boards(code) ON DELETE CASCADE,
+  client_token TEXT NOT NULL,            -- secret, held only by the participant's browser (localStorage)
+  round        INTEGER NOT NULL,
+  public_id    TEXT NOT NULL,            -- 12 hex chars returned on public endpoints
+  name         TEXT NOT NULL,            -- trimmed, ≤ 24 chars
+  mood_id      TEXT NOT NULL,            -- allowlisted mood id
+  caption      TEXT NOT NULL DEFAULT '', -- trimmed/normalised, ≤ 60 chars
+  cat_id       TEXT NOT NULL,            -- Cataas cat id (or 'placeholder')
+  image_url    TEXT NOT NULL,            -- /media/<sha1>.jpg | .svg
+  source_url   TEXT NOT NULL DEFAULT '', -- exact Cataas rendered URL (audit/debug)
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  PRIMARY KEY (board_id, client_token, round)
+)
+```
+
+Key points
+
+- **Rounds archive by key, not by delete.** Starting a new round increments `boards.round`; public reads only ever filter `participants.round = boards.round`. Earlier rounds stay in SQLite (not exposed yet; the future history/analytics feature reads them).
+- **The client token is never exposed.** A browser can edit only its own check-in in the current round by presenting the token it generated. Public board payloads expose only `public_id`.
+- **`version` is the change signal.** Every mutation (create, submit/update, new round, status) bumps it. SSE sends just `{ version }`; clients refetch `GET /api/boards/:code` when the version differs from what they have. That keeps the realtime protocol tiny and avoids duplicating serialisation logic.
+- **Expiry is lazy + periodic.** Reads treat expired rows as missing and delete them; a background interval also purges expired boards hourly.
+
+---
+
+## 3. Request flows
+
+### 3.1 Preview a cat (participant picks a mood / shuffles)
+
+```
+Browser ── POST /api/previews { moodId, caption } ──► app
+  rate limit (per IP, 150 / 10 min)
+  validate with Zod (moodId ∈ allowlist; caption ≤ 60; control chars rejected)
+  cataas.resolveMoodCat(moodId, caption):
+      for tag in [primary, fallback]:
+        attempt (primary: up to 2 attempts, fallback: 1):
+          GET {base}/cat/{tag}[/says/{encodedCaption}]?json=true&width=640&height=640&fit=cover&position=center
+               [&font=Impact&fontSize=40&fontColor=white&fontBackground=%23000000]   (timeout 3.5s)
+          validate { id, url } and that url starts with base URL
+          GET {rendered url}                                                       (timeout 6s)
+          validate content-type image/*, 0 < bytes ≤ 8 MB
+        on HTTP 4xx (except 429): do not retry the same tag → next tag
+  on success: media.saveImage(sha1(catId|url)) → /media/<hash>.jpg
+  on total failure: media.saveSvg(fallbackSvg(moodId, caption)) → /media/<hash>.svg
+  store record in in-memory preview cache (≤ 500 entries, FIFO eviction)
+  ── 200 { previewToken, moodId, caption, catId, imageUrl, fallback } ──► Browser
+```
+
+### 3.2 Submit a check-in
+
+```
+Browser ── POST /api/boards/:code/participants { token, name, moodId, caption, previewToken? } ──► app
+  rate limit (per IP, 200 / 10 min)
+  board exists & not expired?               else 404
+  Zod validation                            else 400 { error, details }
+  board.status === 'open'?                  else 409
+  preview = previewCache.get(previewToken)
+  if preview && preview.moodId === moodId && preview.caption === caption:
+      reuse record (the cat the participant actually approved)
+  else:
+      resolve fresh (same pipeline as 3.1)
+  store.upsertParticipant(...)   -- INSERT … ON CONFLICT (board_id, client_token, round) DO UPDATE
+                                    (public_id + created_at preserved on update)
+  bump boards.version; broadcast SSE board-updated { version } to all listeners on :code
+  ── 201 { participant, board } ──► Browser
+```
+
+### 3.3 Live updates
+
+```
+Browser EventSource ── GET /api/boards/:code/events ──►
+  headers: text/event-stream, no-cache/no-transform, X-Accel-Buffering: no
+  immediate frames: `retry: 3000` and `event: hello { version }`
+  on mutation: `event: board-updated { version }`
+  heartbeat comment `: ping` every 20 s
+
+Client (useBoard):
+  board-updated with version ≠ local → refetch GET /api/boards/:code
+  EventSource.onerror → after 2 failures or readyState CLOSED → start 2.5 s polling
+  EventSource.onopen → stop polling, back to "Live"
+  tab becomes visible → refetch once
+```
+
+SSE is one-way (server → client), which is all the wall needs. Polling is a genuine fallback, not a stub: it starts automatically if SSE fails and stops again when SSE recovers.
+
+### 3.4 Host actions
+
+All host routes (`GET /host`, `POST /round`, `POST /status`) require `x-host-key`. `Store.verifyHost` compares the key with `crypto.timingSafeEqual`. The key is generated at board creation, returned once, stored in the host browser's `localStorage` keyed by board code, and passed from `/new` to `/host/:code` via router state (never in the URL query).
+
+---
+
+## 4. Failure modes & mitigations
+
+| Failure | What happens | Where |
+| --- | --- | --- |
+| Cataas metadata 404 (tag has no cats) | No retry; try fallback tag | `server/cataas.ts` |
+| Cataas 5xx / 429 / network error | Retry primary once after 250 ms, then fallback tag | `server/cataas.ts` |
+| Cataas hangs | `AbortSignal.timeout` per request (3.5 s + 6 s); bounded attempts → placeholder | `server/cataas.ts` |
+| Cataas returns non-JSON / foreign `url` / non-image / huge/empty body | Reject attempt, fall through to fallback → placeholder | `server/cataas.ts` |
+| Cataas fully down | Check-in still succeeds with an SVG illustration generated locally | `server/media.ts` → `fallbackSvg` |
+| Image URL changes on every request (Cataas picks a random cat) | Persist `cat_id` + rendered image bytes; serve `/media/<hash>` forever | `server/app.ts` |
+| SSE unsupported or blocked by a proxy | Client falls back to 2.5 s polling automatically | `src/lib/useBoard.ts` |
+| Client loses preview token (e.g. refresh mid-flow) | Server resolves a fresh cat on submit | `server/app.ts` |
+| Participant taps Shuffle twice quickly | Sequence counter ignores stale responses | `src/pages/Join.tsx` |
+| Duplicate submit / double tap | Upsert on `(board_id, client_token, round)` keeps one check-in per round | `server/db.ts` |
+| Caption edited after preview | Submit detects mismatch and resolves a fresh cat before storing | `src/pages/Join.tsx`, `server/app.ts` |
+| Preview spam / abuse | Sliding-window rate limit per IP (429 + `Retry-After`); default 150 previews / 10 min so a room behind one NAT still fits | `server/rateLimit.ts` |
+| Free host cold start | `/healthz` + README instructs a 5-minute uptime ping; demo board seeds on boot | `render.yaml`, README |
+| Expired / unknown board link | Friendly "couldn't find that board" state on join, board, and host pages | client pages |
+
+---
+
+## 5. Security & privacy
+
+- **Input handling:** Zod schemas in `shared/schemas.ts`; max lengths (name 24, caption 60, prompt 100); control characters rejected; captions collapse whitespace. React escapes all text; SQL uses prepared statements.
+- **No SSRF:** the Cataas image URL returned in metadata must start with the configured base URL before we fetch it.
+- **Tag injection:** impossible by construction — the browser sends a mood id validated against `z.enum(MOOD_IDS)`; the server owns the tag mapping. Cataas's open tag list is never sent to the browser.
+- **Media serving:** `/media/:file` only accepts `^[a-f0-9]{24}\.(jpg|png|webp|avif|gif|svg)$` and joins inside the media directory; path traversal attempts return 404.
+- **Host key:** random 192-bit value, timing-safe comparison, not in URLs, not in public payloads.
+- **Participant identity:** no accounts, no emails, no cookies. A random browser-held token edits one check-in; public ids are independent random hex.
+- **Headers:** `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`, `Permissions-Policy` denies camera/mic/geo; `x-powered-by` disabled.
+- **Request limits:** JSON body limit 16 kb; rate limits on board creation, previews, submissions. `trust proxy` = 1 so Render's `X-Forwarded-For` gives the real client IP.
+- **Data lifecycle:** boards expire after 24 h; SQLite rows + cached images are removed lazily/hourly; nothing is shared with third parties except the caption and chosen tag sent to Cataas for rendering (no names are sent to Cataas).
+
+**Gaps I would close before a public launch:** caption moderation/reporting, a real CSP header, account-level auth for host workspaces, persistent audit logs, and a DPA/PDPA review for client data.
+
+---
+
+## 6. Testing strategy
+
+| Layer | Tool | What is verified |
+| --- | --- | --- |
+| Cataas client | Vitest + mocked `fetch` | encoding, empty captions, retry/fallback policy, timeouts, hostile metadata, non-image responses |
+| Media store | Vitest + temp dir | deterministic cache keys, lookup, traversal rejection, SVG escaping/wrapping |
+| Rate limiter | Vitest + fake clock | limit, `retryAfter`, window recovery, per-key isolation |
+| Demo seeding | Vitest + fake Cataas | five ordered check-ins, placeholder fallback, idempotent re-seed |
+| API | Supertest against `createApp` with `:memory:` SQLite + fake Cataas | creation/validation/expiry, preview → submit reuse, edit semantics, token privacy, mood counts, host auth, close/reopen, round archiving, placeholder fallback, rate limiting, malformed JSON |
+| SSE | Real HTTP server + `fetch` stream reader | `event: hello`, then `board-updated` after a submit |
+| UI / E2E | Headless Chrome (Puppeteer script) against the production build | landing → create → host → mobile join → preview → shuffle → submit → host live update → new round → close → closed join page → reopen → round 2 prefill + submit; desktop + 390 px mobile screenshots |
+
+`npm run typecheck`, `npm run lint`, `npm test` and `npm run build` run in GitHub Actions on every push/PR.
+
+---
+
+## 7. Decisions (ADR-style)
+
+| # | Decision | Why | Trade-off | Revisit when |
+| --- | --- | --- | --- | --- |
+| 1 | **React + Vite + separate Node/Express service** instead of Next.js | Long-lived Node process fits SSE, in-memory previews and disk media cache cleanly; tiny mental model; runs as one Render service | No SSR/SEO benefits; two dev processes (handled by `concurrently`) | Content-heavy marketing pages or Vercel-first hosting |
+| 2 | **Native Node 24 TypeScript execution** (no server build step) | One less toolchain; `node:sqlite` built in; faster iteration | Type-stripping constraints (no enums/parameter properties); requires Node ≥ 24 | If the team standardises on compiled output or older Node |
+| 3 | **SQLite (`node:sqlite`)** | Relational model, transactions, zero-ops single file, in-memory for tests | Single writer/instance; ephemeral on free hosts; no replication | Multi-instance / persistent history → Postgres |
+| 4 | **SSE + version refetch** over WebSockets | Updates are one-way; works over plain HTTP; trivial server fan-out; polling fallback is natural | Slightly more bytes on each change (one small GET); no client→server push channel | Interactive features (e.g. live reactions, drawing) |
+| 5 | **Server-side Cataas proxy + disk cache** | Stable images, browser-cacheable immutable URLs, protection from Cataas latency/outage, no third-party requests from participants | Extra disk usage; images live only as long as the instance's disk | Object storage + CDN at scale |
+| 6 | **Mood allowlist with fallback tags** | Safety (open tags include NSFW labels) + reliability (some tags have 0 cats) | Limited to 8 curated moods for now; "Overwhelmed" maps to the funnier `screaming` tag | Custom mood packs curated and reviewed per workspace |
+| 7 | **No accounts; browser-held tokens & host key** | Zero friction for participants and hosts; scope fits the exercise | Host console is tied to the creating browser; no team sharing | Team workspaces with magic links/SSO |
+| 8 | **Ephemeral, 24 h boards; rounds archive in place** | Privacy by default; simple lifecycle | No history UI yet | Persistent sessions + before/after analytics |
+| 9 | **In-memory rate limiting & preview cache** | No extra infrastructure for a single instance | Resets on restart; per-instance only | Redis when scaling horizontally |
+| 10 | **Hand-written CSS + Google Fonts (Fraunces + DM Sans)** | Distinctive, cohesive visual identity without shipping a UI framework; fast build | More CSS to maintain; one external font request (system fallback if offline) | Design system adoption |
+
+---
+
+## 8. Scaling path (if Meowd became a real product)
+
+1. **Persistent data:** Postgres for boards/participants, S3-compatible storage + CDN for media, Redis for preview tokens and rate limits. Two stateless Node instances behind the host's load balancer; SSE fan-out via Postgres `LISTEN/NOTIFY` or Redis pub/sub.
+2. **Accounts & workspaces:** magic-link auth for hosts, organisation workspaces, roles, SSO/SAML for enterprises, audit logs, retention controls.
+3. **Session history:** store rounds across sessions, show "before vs after" pulse, export CSV/PDF, shareable recap link with the wall as an image.
+4. **Integrations:** Slack/Teams bot ("start a check-in"), Miro/FigJam embed, Google Slides add-on, QR in presentation software.
+5. **AI layer:** LLM-generated recap from captions and mood shifts, strictly grounded in participant text and reviewed/edited by the facilitator; sentiment clustering only on anonymised data.
+6. **Reliability:** provider abstraction (Cataas / self-hosted / curated cat packs), health metrics, synthetic monitoring, error tracking.

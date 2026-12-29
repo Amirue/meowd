@@ -1,0 +1,37 @@
+import { getMood } from '../../shared/moods.ts';
+import type { PublicBoard } from '../../shared/types.ts';
+
+export function Pulse({ board }: { board: PublicBoard }) {
+  const active = board.moods
+    .map((entry) => ({ ...entry, mood: getMood(entry.id) }))
+    .filter((entry) => entry.count > 0);
+
+  if (active.length === 0) return null;
+
+  const max = Math.max(...active.map((entry) => entry.count), 1);
+
+  return (
+    <div className="pulse" aria-label="Room pulse">
+      <p className="pulse-title">Room pulse</p>
+      <div className="pulse-grid">
+        {active.map((entry) => (
+          <div key={entry.id} className="pulse-item">
+            <span className="pulse-emoji" aria-hidden="true">
+              {entry.mood?.emoji ?? '🐱'}
+            </span>
+            <span className="pulse-label">{entry.mood?.label ?? entry.id}</span>
+            <span className="pulse-count">{entry.count}</span>
+            <span className="pulse-bar" aria-hidden="true">
+              <span
+                style={{
+                  width: `${Math.max(8, Math.round((entry.count / max) * 100))}%`,
+                  background: entry.mood?.tint ?? '#FFD66B',
+                }}
+              />
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

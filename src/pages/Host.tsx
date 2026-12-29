@@ -1,0 +1,287 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import type { FormEvent } from 'react';
+import { PROMPT_MAX, promptSchema } from '../../shared/schemas.ts';
+import { api, ApiError } from '../lib/api.ts';
+import { getHostKey } from '../lib/storage.ts';
+import { useBoard } from '../lib/useBoard.ts';
+import { BoardView } from '../components/BoardView.tsx';
+import { LivePill, PageCard, SiteFooter, TopBar } from '../components/Chrome.tsx';
+
+type HostAuth = 'checking' | 'ok' | 'invalid';
+
+export default function Host() {
+  const params = useParams();
+  const location = useLocation();
+  const code = (params.code ?? '').trim().toUpperCase();
+  const navState = location.state as { hostKey?: string } | null;
+
+  const [hostKey] = useState(() => navState?.hostKey ?? getHostKey(code) ?? '');
+  const [hostAuth, setHostAuth] = useState<HostAuth>(hostKey ? 'checking' : 'invalid');
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [newPrompt, setNewPrompt] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<number | null>(null);
+
+  const { board, setBoard, loading, notFound, error, live, refresh } = useBoard(code);
+
+  useEffect(
+    () => () => {
+      if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!hostKey) {
+      setHostAuth('invalid');
+      return;
+    }
+    let active = true;
+    setHostAuth('checking');
+    api
+      .getHostBoard(code, hostKey)
+      .then(() => {
+        if (active) setHostAuth('ok');
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.status === 404)) {
+          setHostAuth('invalid');
+        } else {
+          // Network wobble — let the host try actions; the error will surface there.
+          setHostAuth('ok');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [code, hostKey]);
+
+  function showNotice(message: string): void {
+    setNotice(message);
+    if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 5500);
+  }
+
+  function openRoundPanel(): void {
+    const suggestion =
+      board?.template === 'pulse' ? 'How are you arriving today?' : 'How was today’s session?';
+    setNewPrompt(suggestion);
+    setActionError(null);
+    setPanelOpen(true);
+  }
+
+  async function handleNewRound(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (busy) return;
+    const parsed = promptSchema.safeParse(newPrompt);
+    if (!parsed.success) {
+      setActionError(parsed.error.issues[0]?.message ?? 'Please write a prompt first.');
+      return;
+    }
+    setBusy(true);
+    setActionError(null);
+    try {
+      const updated = await api.startRound(code, hostKey, parsed.data);
+      setBoard(updated);
+      setPanelOpen(false);
+      showNotice(`Round ${updated.round} is live — the wall is fresh. Share the same link or QR; participants can check in again.`);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        setHostAuth('invalid');
+      } else {
+        setActionError(err instanceof ApiError ? err.message : 'Could not start a new round. Please try again.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleStatus(): Promise<void> {
+    if (!board || busy) return;
+    const nextStatus = board.status === 'open' ? 'closed' : 'open';
+    setBusy(true);
+    setActionError(null);
+    try {
+      const updated = await api.setStatus(code, hostKey, nextStatus);
+      setBoard(updated);
+      showNotice(
+        updated.status === 'closed'
+          ? 'Board closed. The wall is frozen and new check-ins are paused.'
+          : 'Board reopened. Participants can check in again.',
+      );
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+        setHostAuth('invalid');
+      } else {
+        setActionError(err instanceof ApiError ? err.message : 'Could not update the board. Please try again.');
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const topBar = (
+    <TopBar>
+      <LivePill live={live} />
+      <a
+        className="topbar-link"
+        href={`/board/${code}`}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Public wall ↗
+      </a>
+      <Link className="topbar-link topbar-link-hide-sm" to="/">
+        Home
+      </Link>
+    </TopBar>
+  );
+
+  if (!hostKey || hostAuth === 'invalid') {
+    return (
+      <div className="host-page">
+        {topBar}
+        <PageCard emoji="🔐" title="Host controls need your key">
+          <p className="message-body">
+            Host controls only unlock in the browser you used to create this board. You can still
+            open the public wall, or start a fresh board.
+          </p>
+          <div className="message-actions">
+            <Link to={`/board/${code}`} className="btn btn-primary">
+              Open the public wall
+            </Link>
+            <Link to="/new" className="btn btn-secondary">
+              Start a new board
+            </Link>
+          </div>
+        </PageCard>
+      </div>
+    );
+  }
+
+  if (hostAuth === 'checking' || (loading && !board)) {
+    return (
+      <div className="host-page">
+        {topBar}
+        <div className="page-center" aria-live="polite">
+          <p className="field-hint">Unlocking host controls…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (notFound) {
+    return (
+      <div className="host-page">
+        {topBar}
+        <PageCard emoji="🙀" title="We couldn’t find that board">
+          <p className="message-body">
+            The code <code>{code || '—'}</code> doesn’t match a live board. It may have expired.
+          </p>
+          <Link to="/new" className="btn btn-primary">
+            Start a new board
+          </Link>
+        </PageCard>
+      </div>
+    );
+  }
+
+  if (!board) {
+    return (
+      <div className="host-page">
+        {topBar}
+        <PageCard emoji="😿" title="We couldn’t load this board">
+          <p className="message-body">{error ?? 'Something went wrong on the way to the cats.'}</p>
+          <button type="button" className="btn btn-primary" onClick={() => void refresh()}>
+            Try again
+          </button>
+        </PageCard>
+      </div>
+    );
+  }
+
+  const hostSlot = (
+    <section className="host-panel" aria-label="Host controls">
+      <div className="host-panel-head">
+        <div>
+          <p className="eyebrow eyebrow-light">Host controls</p>
+          <h2 className="host-panel-title">
+            You’re hosting <span className="host-code">{board.code}</span>
+          </h2>
+        </div>
+        <div className="host-panel-actions">
+          <button type="button" className="btn btn-light" onClick={openRoundPanel} disabled={busy}>
+            <span aria-hidden="true">＋</span> New prompt
+          </button>
+          <button
+            type="button"
+            className="btn btn-light-ghost"
+            onClick={() => void toggleStatus()}
+            disabled={busy}
+          >
+            {board.status === 'open' ? 'Close board' : 'Reopen board'}
+          </button>
+        </div>
+      </div>
+
+      {notice && (
+        <p className="host-notice" role="status">
+          {notice}
+        </p>
+      )}
+      {actionError && (
+        <p className="host-error" role="alert">
+          {actionError}
+        </p>
+      )}
+
+      {panelOpen && (
+        <form className="host-round-form" onSubmit={(event) => void handleNewRound(event)} noValidate>
+          <label htmlFor="new-prompt" className="field-label">
+            New prompt for round {board.round + 1}
+          </label>
+          <div className="host-round-row">
+            <input
+              id="new-prompt"
+              className="input"
+              value={newPrompt}
+              onChange={(event) => setNewPrompt(event.target.value)}
+              maxLength={PROMPT_MAX}
+              autoFocus
+              autoComplete="off"
+            />
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? 'Starting…' : `Start round ${board.round + 1}`}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setPanelOpen(false)}
+              disabled={busy}
+            >
+              Cancel
+            </button>
+          </div>
+          <p className="host-round-hint">
+            The wall clears for a fresh check-in. Earlier rounds are archived, and participants can
+            check in again with the same link or QR.
+          </p>
+        </form>
+      )}
+    </section>
+  );
+
+  return (
+    <div className="host-page">
+      {topBar}
+      <main className="board-main">
+        <BoardView board={board} live={live} hostSlot={hostSlot} />
+      </main>
+      <SiteFooter />
+    </div>
+  );
+}
