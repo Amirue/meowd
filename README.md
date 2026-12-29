@@ -8,12 +8,7 @@ Built by **Muhammad Amiruddin Bin Zulkifli** for the Netizen eXperience *Purrfec
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-> **Links** — replace these once deployed (also update `render.yaml` service URL in the README top):
->
-> - **Live app:** `<LIVE_URL>`
-> - **Live demo wall (pre-seeded):** `<LIVE_URL>/board/DEMO`
-> - **Pitch deck:** `<DECK_LINK>`
-> - **Demo video (backup):** `<VIDEO_LINK>`
+> **Live app:** [meowd.onrender.com](https://meowd.onrender.com) · **Pre-seeded demo wall:** [meowd.onrender.com/board/DEMO](https://meowd.onrender.com/board/DEMO) · **Source:** [github.com/Amirue/meowd](https://github.com/Amirue/meowd)
 
 ![Meowd landing page](docs/screenshots/landing.png)
 
@@ -217,6 +212,8 @@ The UI flows (create → join on a mobile viewport → shuffle → submit → ho
 
 ## Deploy on Render
 
+This repository is deployed at **[meowd.onrender.com](https://meowd.onrender.com)** (Render free plan, Singapore; auto-deploys on push to `main` via `render.yaml`). To deploy it again from scratch:
+
 1. Push this repository to GitHub (public).
 2. Render → **New → Blueprint** (pick this repo; `render.yaml` is detected) **or** **New → Web Service** with:
    - Runtime: **Node** · Region: **Singapore** · Plan: **Free**
@@ -224,8 +221,8 @@ The UI flows (create → join on a mobile viewport → shuffle → submit → ho
    - Start command: `npm start`
    - Health check path: `/healthz`
    - Env var `NODE_VERSION=24`
-3. After the first deploy, open `<LIVE_URL>/healthz` and `<LIVE_URL>/board/DEMO`.
-4. **Keep it warm:** add a free uptime monitor (UptimeRobot, cron-job.org, …) pinging `<LIVE_URL>/healthz` every 5 minutes. Render's free instances spin down after ~15 minutes of inactivity and take 30–60 s to wake up.
+3. After the deploy, open `https://meowd.onrender.com/healthz` and `https://meowd.onrender.com/board/DEMO`. The live API/SSE flow (create → preview → submit → `board-updated` → close/reopen) was verified against the deployed instance on 30 Dec 2026.
+4. **Keep it warm:** add a free uptime monitor (UptimeRobot, cron-job.org, …) pinging `https://meowd.onrender.com/healthz` every 5 minutes. Render's free instances spin down after ~15 minutes of inactivity and take 30–60 s to wake up.
 5. Test the full loop on a phone using mobile data (not just the office Wi-Fi).
 
 > On Render's free tier the filesystem is ephemeral. Boards are short-lived (24 h) by design; a restart clears live boards and the media cache and re-seeds `DEMO` on boot. For production persistence, attach a Render disk or move SQLite to Postgres and media to object storage.
