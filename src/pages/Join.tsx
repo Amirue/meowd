@@ -301,7 +301,10 @@ export default function Join() {
               target="_blank"
               rel="noreferrer"
             >
-              Open the live wall ↗
+              Open the live wall{' '}
+              <span className="btn-arrow btn-arrow-up" aria-hidden="true">
+                ↗
+              </span>
             </a>
             <button
               type="button"
@@ -454,13 +457,25 @@ export default function Join() {
               </div>
             ) : previewLoading ? (
               <div className="preview-card preview-loading">
-                <div className="shimmer preview-shimmer" aria-hidden="true" />
+                <div className="preview-shimmer shimmer" aria-hidden="true" />
+                <div className="paw-loader" aria-hidden="true">
+                  {[0, 1, 2].map((index) => (
+                    <svg key={index} viewBox="0 0 32 32" width="30" height="30" focusable="false">
+                      <ellipse cx="16" cy="21.5" rx="7.5" ry="6" />
+                      <circle cx="7.5" cy="14" r="3.1" />
+                      <circle cx="12.6" cy="9" r="3.2" />
+                      <circle cx="19.4" cy="9" r="3.2" />
+                      <circle cx="24.5" cy="14" r="3.1" />
+                    </svg>
+                  ))}
+                </div>
                 <p>Finding your cat…</p>
               </div>
             ) : preview ? (
               <div className="preview-card">
                 <div className="preview-media">
                   <img
+                    key={preview.imageUrl}
                     src={preview.imageUrl}
                     alt={`Your cat for ${getMood(preview.moodId)?.label ?? 'your mood'}${preview.caption ? ` saying ${preview.caption}` : ''}`}
                     width={640}
@@ -474,7 +489,10 @@ export default function Join() {
                     onClick={shuffle}
                     disabled={previewLoading}
                   >
-                    <span aria-hidden="true">↻</span> Shuffle cat
+                    <span aria-hidden="true" className="shuffle-icon">
+                      ↻
+                    </span>{' '}
+                    Shuffle cat
                   </button>
                   {preview.fallback && (
                     <span className="preview-note">
@@ -510,11 +528,18 @@ export default function Join() {
             className="btn btn-coral btn-large btn-block"
             disabled={submitting || previewLoading}
           >
-            {submitting
-              ? 'Sending your cat…'
-              : previewLoading
-                ? 'Finding your cat…'
-                : 'Send my cat to the wall →'}
+            {submitting ? (
+              'Sending your cat…'
+            ) : previewLoading ? (
+              'Finding your cat…'
+            ) : (
+              <>
+                Send my cat to the wall{' '}
+                <span className="btn-arrow" aria-hidden="true">
+                  →
+                </span>
+              </>
+            )}
           </button>
           <p className="field-hint center">
             Your cat shows up on the host’s screen right away. You can edit it while the board is

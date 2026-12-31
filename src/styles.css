@@ -35,6 +35,13 @@
   --shadow-l: 9px 9px 0 var(--ink);
 
   --gutter: clamp(1.15rem, 4vw, 1.5rem);
+
+  /* Motion: one small, consistent vocabulary for kitty micro-interactions. */
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-mid: 280ms;
+  --dur-slow: 560ms;
 }
 
 *,
@@ -185,7 +192,7 @@ code {
   border: 2px solid var(--ink);
   border-radius: 11px;
   box-shadow: 2px 2px 0 var(--ink);
-  transform: rotate(-5deg);
+  rotate: -5deg;
 }
 
 .brand-dot {
@@ -582,7 +589,7 @@ code {
   border: 3px solid var(--ink);
   border-radius: 0.16em;
   box-shadow: 6px 6px 0 var(--ink);
-  transform: rotate(-1.6deg);
+  rotate: -1.6deg;
   line-height: 1;
 }
 
@@ -658,17 +665,22 @@ code {
   border: 3px solid var(--ink);
 }
 
+.stage-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 505px;
+}
+
 .hero-stage {
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 505px;
   background: var(--ink);
   border: 3px solid var(--ink);
   border-radius: var(--radius-xl);
   padding: 0.8rem;
   box-shadow: 10px 10px 0 var(--coral);
-  transform: rotate(-1.4deg);
+  rotate: -1.4deg;
 }
 
 .stage-bar {
@@ -742,14 +754,14 @@ code {
 .stage-card-1 {
   left: 4.5%;
   top: 16px;
-  transform: rotate(-4deg);
+  rotate: -4deg;
   z-index: 1;
 }
 
 .stage-card-2 {
   right: 4.5%;
   top: 8px;
-  transform: rotate(3deg);
+  rotate: 3deg;
   z-index: 1;
 }
 
@@ -757,7 +769,7 @@ code {
   left: 28.5%;
   bottom: 10px;
   width: 44%;
-  transform: rotate(-1.2deg);
+  rotate: -1.2deg;
   z-index: 2;
 }
 
@@ -824,8 +836,8 @@ code {
 .stage-sticker {
   position: absolute;
   z-index: 3;
-  right: 0;
-  bottom: 0.2rem;
+  right: -0.35rem;
+  bottom: -0.7rem;
   padding: 0.45rem 0.9rem;
   background: var(--coral);
   border: 2px solid var(--ink);
@@ -835,7 +847,7 @@ code {
   font-size: 0.98rem;
   font-weight: 800;
   letter-spacing: -0.02em;
-  transform: rotate(4deg);
+  rotate: 4deg;
 }
 
 /* Statement band */
@@ -932,12 +944,12 @@ code {
 
 .step:nth-child(2) {
   background: var(--butter-soft);
-  transform: rotate(0.6deg);
+  rotate: 0.6deg;
 }
 
 .step:nth-child(3) {
   background: var(--coral-soft);
-  transform: rotate(-0.6deg);
+  rotate: -0.6deg;
 }
 
 .step-num {
@@ -2139,21 +2151,6 @@ code {
   white-space: nowrap;
 }
 
-.cat-card-enter {
-  animation: card-in 0.42s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
-}
-
-@keyframes card-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px) rotate(-1.4deg) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 .empty-wall {
   grid-column: 1 / -1;
   display: flex;
@@ -2263,6 +2260,721 @@ code {
 }
 
 /* ==========================================================================
+   Motion: kitty micro-interactions
+   One orchestrated entrance on the landing hero, then motion only where it
+   answers an action (hover, select, shuffle, new card, live status).
+   All of it is turned off under prefers-reduced-motion below.
+   ========================================================================== */
+
+/* Stage cat ears + wagging tail */
+
+.stage-ears {
+  position: absolute;
+  top: -27px;
+  left: 0;
+  width: 100%;
+  height: 38px;
+  overflow: visible;
+  z-index: 0;
+}
+
+.stage-ears .ear {
+  fill: var(--butter);
+  stroke: var(--ink);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+
+.stage-ears .ear-inner {
+  fill: var(--coral);
+  stroke: none;
+}
+
+.stage-ears {
+  transform-origin: 50% 100%;
+}
+
+.hero-art:hover .stage-ears {
+  animation: ears-perk 0.55s var(--ease-pop);
+}
+
+@keyframes ears-perk {
+  0%,
+  100% {
+    scale: 1 1;
+  }
+  45% {
+    scale: 1.03 1.12;
+  }
+}
+
+.stage-bar {
+  position: relative;
+  z-index: 1;
+}
+
+.stage-tail {
+  position: absolute;
+  z-index: 0;
+  left: -46px;
+  bottom: 10px;
+  width: 132px;
+  height: 100px;
+  overflow: visible;
+  transform-origin: 92% 90%;
+  animation: tail-wag 3.2s ease-in-out 1.3s infinite;
+}
+
+.stage-tail path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stage-tail .tail-outline {
+  stroke: var(--ink);
+  stroke-width: 19;
+}
+
+.stage-tail .tail-fill {
+  stroke: var(--butter);
+  stroke-width: 11;
+}
+
+@keyframes tail-wag {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  50% {
+    rotate: -11deg;
+  }
+}
+
+/* Landing hero entrance (one stagger, then done) */
+
+.hero-copy > * {
+  animation: rise-in 0.55s var(--ease-out) backwards;
+}
+
+.hero-copy > *:nth-child(1) {
+  animation-delay: 0.04s;
+}
+
+.hero-copy > *:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.hero-copy > *:nth-child(3) {
+  animation-delay: 0.2s;
+}
+
+.hero-copy > *:nth-child(4) {
+  animation-delay: 0.28s;
+}
+
+.hero-copy > *:nth-child(5) {
+  animation-delay: 0.36s;
+}
+
+.hero-mark {
+  animation: sticker-slap 0.5s var(--ease-pop) 0.16s backwards;
+}
+
+.hero-stage {
+  animation: stage-in 0.65s var(--ease-pop) 0.1s backwards;
+}
+
+.stage-card {
+  transition:
+    translate 0.24s var(--ease-pop),
+    rotate 0.24s var(--ease-pop);
+  animation: stage-card-pop 0.55s var(--ease-pop) backwards;
+  will-change: translate, scale;
+}
+
+.stage-card-1 {
+  animation-delay: 0.34s;
+}
+
+.stage-card-2 {
+  animation-delay: 0.46s;
+}
+
+.stage-card-3 {
+  animation-delay: 0.58s;
+}
+
+.stage-card:hover {
+  translate: 0 -6px;
+  rotate: 0deg;
+  z-index: 4;
+}
+
+.stage-sticker {
+  animation:
+    sticker-in 0.45s var(--ease-pop) 0.9s backwards,
+    sticker-wiggle 5.5s ease-in-out 1.5s infinite;
+}
+
+.stage-live-dot {
+  animation: live-ping 1.9s ease-out infinite;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes sticker-slap {
+  from {
+    opacity: 0;
+    scale: 1.18;
+    rotate: -8deg;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    rotate: -1.6deg;
+  }
+}
+
+@keyframes stage-in {
+  from {
+    opacity: 0;
+    translate: 0 22px;
+    scale: 0.94;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes stage-card-pop {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+    scale: 0.88;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes sticker-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+    scale: 0.7;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes sticker-wiggle {
+  0%,
+  100% {
+    rotate: 4deg;
+  }
+  35% {
+    rotate: 1.2deg;
+  }
+  70% {
+    rotate: 6.6deg;
+  }
+}
+
+@keyframes live-ping {
+  0% {
+    box-shadow: 0 0 0 0 rgba(79, 211, 159, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(79, 211, 159, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(79, 211, 159, 0);
+  }
+}
+
+/* Page transition between routes */
+
+.site:not(.landing) > main {
+  animation: page-in 0.36s var(--ease-out) backwards;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* Brand + buttons */
+
+.brand-link:hover .brand-mark {
+  animation: paw-wave 0.55s var(--ease-pop);
+}
+
+@keyframes paw-wave {
+  0% {
+    rotate: -5deg;
+  }
+  30% {
+    rotate: 9deg;
+  }
+  62% {
+    rotate: -9deg;
+  }
+  100% {
+    rotate: -5deg;
+  }
+}
+
+.btn-arrow {
+  display: inline-block;
+}
+
+.btn:hover .btn-arrow {
+  animation: arrow-nudge 0.55s var(--ease-pop);
+}
+
+.btn:hover .btn-arrow-up {
+  animation-name: arrow-nudge-up;
+}
+
+@keyframes arrow-nudge {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  45% {
+    translate: 6px 0;
+  }
+}
+
+@keyframes arrow-nudge-up {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  45% {
+    translate: 4px -4px;
+  }
+}
+
+.live-pill.is-live .live-dot {
+  animation: live-dot-ping 2s ease-out infinite;
+}
+
+@keyframes live-dot-ping {
+  0% {
+    box-shadow: 0 0 0 0 rgba(21, 133, 95, 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(21, 133, 95, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(21, 133, 95, 0);
+  }
+}
+
+/* Landing hover micro-motion (no scroll-triggered fades) */
+
+.step,
+.room-card {
+  transition:
+    translate 0.25s var(--ease-pop),
+    rotate 0.25s var(--ease-pop),
+    box-shadow 0.2s ease;
+}
+
+.step:hover {
+  translate: 0 -6px;
+  rotate: 0deg;
+  box-shadow: 9px 11px 0 var(--ink);
+  z-index: 1;
+}
+
+.room-corporate:hover {
+  translate: 0 -4px;
+  rotate: -0.7deg;
+}
+
+.room-lecture:hover {
+  translate: 0 -4px;
+  rotate: 0.7deg;
+}
+
+/* Create board */
+
+.template-card {
+  transition:
+    translate 0.18s var(--ease-pop),
+    rotate 0.18s var(--ease-pop),
+    box-shadow 0.12s ease,
+    background 0.12s ease;
+}
+
+.template-card:hover {
+  translate: 0 -2px;
+  rotate: -0.4deg;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.template-card:nth-child(even):hover {
+  rotate: 0.4deg;
+}
+
+.template-card.is-selected .template-check {
+  animation: tick-pop 0.36s var(--ease-pop);
+}
+
+/* Join: mood tiles */
+
+.mood-option {
+  transition:
+    translate 0.18s var(--ease-pop),
+    rotate 0.18s var(--ease-pop),
+    scale 0.18s var(--ease-pop),
+    box-shadow 0.12s ease,
+    background 0.12s ease;
+}
+
+.mood-option:hover {
+  translate: 0 -3px;
+  rotate: -1deg;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.mood-option:nth-child(even):hover {
+  rotate: 1deg;
+}
+
+.mood-option.is-selected {
+  animation: mood-pop 0.42s var(--ease-pop);
+}
+
+.mood-option:hover .mood-emoji {
+  animation: emoji-perk 0.5s var(--ease-pop);
+}
+
+.mood-option.is-selected .mood-emoji {
+  animation: emoji-bounce 0.55s var(--ease-pop);
+}
+
+.mood-tick {
+  animation: tick-pop 0.34s var(--ease-pop) both;
+}
+
+@keyframes mood-pop {
+  0% {
+    scale: 1;
+  }
+  45% {
+    scale: 1.045;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@keyframes emoji-perk {
+  0%,
+  100% {
+    rotate: 0deg;
+    scale: 1;
+  }
+  40% {
+    rotate: -10deg;
+    scale: 1.16;
+  }
+}
+
+@keyframes emoji-bounce {
+  0% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  35% {
+    translate: 0 -5px;
+    rotate: -12deg;
+    scale: 1.15;
+  }
+  70% {
+    translate: 0 0;
+    rotate: 6deg;
+  }
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+    scale: 1;
+  }
+}
+
+@keyframes tick-pop {
+  0% {
+    scale: 0;
+    opacity: 0;
+  }
+  70% {
+    scale: 1.25;
+    opacity: 1;
+  }
+  100% {
+    scale: 1;
+    opacity: 1;
+  }
+}
+
+/* Join: cat preview + paw-print loader */
+
+.preview-card {
+  animation: kitty-pop 0.42s var(--ease-pop) backwards;
+}
+
+.preview-media img {
+  animation: cat-land 0.46s var(--ease-pop);
+  transform-origin: 50% 60%;
+}
+
+@keyframes kitty-pop {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+@keyframes cat-land {
+  0% {
+    scale: 0.9;
+    rotate: -2.4deg;
+  }
+  65% {
+    scale: 1.03;
+    rotate: 1deg;
+  }
+  100% {
+    scale: 1;
+    rotate: 0deg;
+  }
+}
+
+.preview-loading {
+  position: relative;
+}
+
+.paw-loader {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.55rem;
+  right: 0.55rem;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+  pointer-events: none;
+}
+
+.paw-loader svg {
+  width: 30px;
+  height: 30px;
+  fill: var(--ink);
+  animation: paw-walk 1.05s ease-in-out infinite;
+}
+
+.paw-loader svg:nth-child(2) {
+  animation-delay: 0.16s;
+}
+
+.paw-loader svg:nth-child(3) {
+  animation-delay: 0.32s;
+}
+
+@keyframes paw-walk {
+  0%,
+  100% {
+    translate: 0 0;
+    rotate: -10deg;
+    opacity: 0.45;
+  }
+  40% {
+    translate: 0 -12px;
+    rotate: 6deg;
+    opacity: 1;
+  }
+  60% {
+    translate: 0 -8px;
+    rotate: 12deg;
+    opacity: 1;
+  }
+}
+
+.preview-empty-emoji {
+  animation: gentle-bob 2.8s ease-in-out infinite;
+}
+
+.btn-shuffle .shuffle-icon {
+  display: inline-block;
+  transition: rotate 0.45s var(--ease-pop);
+}
+
+.btn-shuffle:hover .shuffle-icon {
+  rotate: 180deg;
+}
+
+.btn-shuffle:disabled .shuffle-icon {
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+.join-success .cat-card {
+  animation: kitty-pop 0.55s var(--ease-pop) 0.08s backwards;
+}
+
+/* Board wall + pulse + host controls */
+
+.cat-card {
+  transition:
+    translate 0.22s var(--ease-pop),
+    rotate 0.22s var(--ease-pop),
+    box-shadow 0.2s ease;
+}
+
+.wall .cat-card:hover {
+  translate: 0 -6px;
+  rotate: -0.8deg;
+  box-shadow: 6px 8px 0 var(--ink);
+  z-index: 1;
+}
+
+.wall .cat-card:nth-child(even):hover {
+  rotate: 0.8deg;
+}
+
+.cat-card-enter {
+  animation: card-in 0.52s var(--ease-pop) backwards;
+}
+
+@keyframes card-in {
+  0% {
+    opacity: 0;
+    translate: 0 22px;
+    scale: 0.86;
+    rotate: -2.4deg;
+  }
+  60% {
+    opacity: 1;
+    translate: 0 -5px;
+    scale: 1.03;
+    rotate: 0.8deg;
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+    rotate: 0deg;
+  }
+}
+
+.pulse-bar > span {
+  animation: bar-grow 0.55s var(--ease-out) backwards;
+  transform-origin: left center;
+}
+
+@keyframes bar-grow {
+  from {
+    scale: 0 1;
+  }
+  to {
+    scale: 1 1;
+  }
+}
+
+.pulse-item {
+  transition:
+    translate 0.2s var(--ease-pop),
+    rotate 0.2s var(--ease-pop);
+}
+
+.pulse-item:hover {
+  translate: 0 -2px;
+  rotate: -1.4deg;
+}
+
+.host-round-form {
+  animation: drawer-in 0.28s var(--ease-out) backwards;
+}
+
+.banner,
+.host-notice,
+.host-error {
+  animation: drawer-in 0.3s var(--ease-out) backwards;
+}
+
+@keyframes drawer-in {
+  from {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* Empty state + message cards: gentle idle bob for the single mascot mark */
+
+.empty-mark,
+.message-emoji {
+  animation: gentle-bob 3.2s ease-in-out infinite;
+}
+
+@keyframes gentle-bob {
+  0%,
+  100% {
+    translate: 0 0;
+    rotate: -5deg;
+  }
+  50% {
+    translate: 0 -5px;
+    rotate: 2deg;
+  }
+}
+
+.empty-wall {
+  animation: kitty-pop 0.45s var(--ease-pop) backwards;
+}
+
+/* ==========================================================================
    Responsive
    ========================================================================== */
 
@@ -2336,7 +3048,7 @@ code {
 
   .step:nth-child(2),
   .step:nth-child(3) {
-    transform: none;
+    rotate: 0deg;
   }
 
   .step-num {
@@ -2407,7 +3119,7 @@ code {
     box-shadow: 6px 6px 0 var(--coral);
     border-radius: 22px;
     padding: 0.6rem;
-    transform: rotate(-1deg);
+    rotate: -1deg;
   }
 
   .stage-wall {
@@ -2425,6 +3137,20 @@ code {
   .stage-sticker {
     font-size: 0.86rem;
     padding: 0.38rem 0.72rem;
+    right: -0.15rem;
+    bottom: -0.55rem;
+  }
+
+  .stage-ears {
+    top: -21px;
+    height: 30px;
+  }
+
+  .stage-tail {
+    left: -18px;
+    bottom: 12px;
+    width: 92px;
+    height: 76px;
   }
 
   .statement-lead {
@@ -2506,6 +3232,12 @@ code {
     height: 270px;
   }
 
+  .stage-tail {
+    left: -12px;
+    width: 78px;
+    height: 66px;
+  }
+
   .stage-card-meta {
     flex-direction: column;
     gap: 0.05rem;
@@ -2529,18 +3261,13 @@ code {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 
   .shimmer::after {
     display: none;
-  }
-
-  .btn:hover,
-  .btn-shuffle:hover,
-  .mood-option:hover,
-  .template-card:hover {
-    transform: none;
   }
 }

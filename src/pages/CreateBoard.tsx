@@ -127,7 +127,16 @@ export default function CreateBoard() {
 
             <div className="create-actions">
               <button type="submit" className="btn btn-coral btn-large" disabled={submitting}>
-                {submitting ? 'Opening your board…' : 'Create board →'}
+                {submitting ? (
+                  'Opening your board…'
+                ) : (
+                  <>
+                    Create board{' '}
+                    <span className="btn-arrow" aria-hidden="true">
+                      →
+                    </span>
+                  </>
+                )}
               </button>
               <p className="field-hint">Free to use. Boards expire 24 hours after they open.</p>
             </div>

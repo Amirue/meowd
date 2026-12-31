@@ -193,44 +193,70 @@ export default function Landing() {
           </div>
 
           <div className="hero-art" aria-hidden="true">
-            <div className="hero-stage">
-              <div className="stage-bar">
-                <span className="stage-brand">
-                  meowd<span className="stage-brand-dot">.</span>
-                </span>
-                <span className="stage-code">DEMO</span>
-                <span className="stage-live">
-                  <span className="stage-live-dot" /> Live
-                </span>
-              </div>
-              <div className="stage-wall">
-                {cards.map((card, index) => {
-                  const mood = getMood(card.moodId);
-                  return (
-                    <div key={`${card.name}-${index}`} className={`stage-card stage-card-${index + 1}`}>
+            <div className="stage-wrap">
+              <svg className="stage-tail" viewBox="0 0 120 96" focusable="false">
+                <path
+                  className="tail-outline"
+                  d="M112 90 C 74 98 42 74 38 48 C 35 28 48 12 64 20"
+                />
+                <path
+                  className="tail-fill"
+                  d="M112 90 C 74 98 42 74 38 48 C 35 28 48 12 64 20"
+                />
+              </svg>
+              <div className="hero-stage">
+                <svg
+                  className="stage-ears"
+                  viewBox="0 0 500 44"
+                  preserveAspectRatio="none"
+                  focusable="false"
+                >
+                  <path className="ear" d="M18 42 L44 4 L92 34 Z" />
+                  <path className="ear" d="M408 34 L456 4 L482 42 Z" />
+                  <path className="ear-inner" d="M35 37 L47 15 L73 31 Z" />
+                  <path className="ear-inner" d="M427 31 L453 15 L465 37 Z" />
+                </svg>
+                <div className="stage-bar">
+                  <span className="stage-brand">
+                    meowd<span className="stage-brand-dot">.</span>
+                  </span>
+                  <span className="stage-code">DEMO</span>
+                  <span className="stage-live">
+                    <span className="stage-live-dot" /> Live
+                  </span>
+                </div>
+                <div className="stage-wall">
+                  {cards.map((card, index) => {
+                    const mood = getMood(card.moodId);
+                    return (
                       <div
-                        className="stage-card-media"
-                        style={{ background: mood?.tint ?? '#FFD66B' } as CSSProperties}
+                        key={`${card.name}-${index}`}
+                        className={`stage-card stage-card-${index + 1}`}
                       >
-                        {card.imageUrl ? (
-                          <img src={card.imageUrl} alt="" loading="lazy" />
-                        ) : (
-                          <span className="stage-fallback">
-                            <span className="stage-fallback-emoji">{mood?.emoji ?? '🐱'}</span>
-                            <em>{card.caption}</em>
-                          </span>
-                        )}
+                        <div
+                          className="stage-card-media"
+                          style={{ background: mood?.tint ?? '#FFD66B' } as CSSProperties}
+                        >
+                          {card.imageUrl ? (
+                            <img src={card.imageUrl} alt="" loading="lazy" />
+                          ) : (
+                            <span className="stage-fallback">
+                              <span className="stage-fallback-emoji">{mood?.emoji ?? '🐱'}</span>
+                              <em>{card.caption}</em>
+                            </span>
+                          )}
+                        </div>
+                        <div className="stage-card-meta">
+                          <strong>{card.name}</strong>
+                          <span>{mood?.label ?? 'Mood'}</span>
+                        </div>
                       </div>
-                      <div className="stage-card-meta">
-                        <strong>{card.name}</strong>
-                        <span>{mood?.label ?? 'Mood'}</span>
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
+              <div className="stage-sticker">Live wall</div>
             </div>
-            <div className="stage-sticker">Live wall</div>
           </div>
         </section>
 
