@@ -24,7 +24,7 @@ export function Pulse({ board }: { board: PublicBoard }) {
             <span className="pulse-bar" aria-hidden="true">
               <span
                 style={{
-                  width: `${Math.max(8, Math.round((entry.count / max) * 100))}%`,
+                  width: `${Math.max(10, Math.round((entry.count / max) * 100))}%`,
                   background: entry.mood?.tint ?? '#FFD66B',
                 }}
               />

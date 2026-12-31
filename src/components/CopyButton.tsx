@@ -4,7 +4,7 @@ export function CopyButton({
   text,
   label = 'Copy link',
   copylessLabel = 'Copied!',
-  className = 'btn btn-secondary btn-small',
+  className = 'btn btn-ink btn-small',
 }: {
   text: string;
   label?: string;

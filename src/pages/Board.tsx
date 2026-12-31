@@ -27,13 +27,13 @@ export default function Board() {
   const { board, loading, notFound, error, live, refresh } = useBoard(code);
 
   return (
-    <div className="board-page">
+    <div className="site board-page">
       <TopBar>
-        <Link className="topbar-link topbar-link-optional" to="/board/DEMO">
+        <Link className="topbar-link topbar-link-hide-sm" to="/board/DEMO">
           Demo wall
         </Link>
-        <Link className="btn btn-primary btn-small" to="/new">
-          Start your own board
+        <Link className="btn btn-coral btn-small" to="/new">
+          Start a board
         </Link>
       </TopBar>
 
@@ -41,20 +41,21 @@ export default function Board() {
         {loading && !board ? (
           <BoardSkeleton />
         ) : notFound ? (
-          <PageCard emoji="🙀" title="We couldn’t find that board">
+          <PageCard emoji="🙀" title="We can’t find that board">
             <p className="message-body">
-              The code <code>{code || '—'}</code> doesn’t match a live board. It may have expired.
+              The code <code>{code || '—'}</code> doesn’t match a live board. Boards expire 24 hours
+              after they open.
             </p>
-            <Link to="/" className="btn btn-primary">
-              Back to home
+            <Link to="/" className="btn btn-ink">
+              Go home
             </Link>
           </PageCard>
         ) : board ? (
           <BoardView board={board} live={live} />
         ) : (
-          <PageCard emoji="😿" title="We couldn’t load this board">
+          <PageCard emoji="😿" title="Couldn’t load this board">
             <p className="message-body">{error ?? 'Something went wrong on the way to the cats.'}</p>
-            <button type="button" className="btn btn-primary" onClick={() => void refresh()}>
+            <button type="button" className="btn btn-ink" onClick={() => void refresh()}>
               Try again
             </button>
           </PageCard>

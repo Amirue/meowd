@@ -44,7 +44,7 @@ export default function CreateBoard() {
   }
 
   return (
-    <div className="page-shell">
+    <div className="site inner-page">
       <TopBar>
         <Link className="topbar-link" to="/">
           ← Home
@@ -52,82 +52,104 @@ export default function CreateBoard() {
       </TopBar>
 
       <main className="create-page">
-        <div className="create-head">
-          <p className="eyebrow">New board</p>
-          <h1 className="page-title">
-            Set up your board in <em>one click.</em>
-          </h1>
+        <div className="page-head">
+          <h1 className="page-title">Start a board</h1>
           <p className="page-lede">
-            Pick a prompt for the room. You’ll get a join link and QR code to share — no accounts
-            needed for you or your participants.
+            Pick a prompt your room can answer in one mood. You’ll get a QR code and a link as soon
+            as the board is open.
           </p>
         </div>
 
         <form className="create-layout" onSubmit={(event) => void handleSubmit(event)} noValidate>
-          <fieldset className="template-fieldset">
-            <legend className="field-label">1 · Choose a moment</legend>
-            <div className="template-grid">
-              {TEMPLATES.map((template) => {
-                const selected = templateId === template.id;
-                return (
-                  <button
-                    key={template.id}
-                    type="button"
-                    className={`template-card${selected ? ' is-selected' : ''}`}
-                    aria-pressed={selected}
-                    onClick={() => chooseTemplate(template.id, template.prompt)}
-                  >
-                    <span className="template-emoji" aria-hidden="true">
-                      {template.emoji}
-                    </span>
-                    <span className="template-text">
-                      <strong>{template.label}</strong>
-                      <small>{template.description}</small>
-                    </span>
-                    <span className="template-check" aria-hidden="true">
-                      {selected ? '✓' : ''}
-                    </span>
-                  </button>
-                );
-              })}
+          <div className="create-form">
+            <div className="field-group" role="group" aria-labelledby="moment-label">
+              <p id="moment-label" className="step-label">
+                <span className="step-index" aria-hidden="true">
+                  1
+                </span>
+                Choose a moment
+              </p>
+              <div className="template-grid">
+                {TEMPLATES.map((template) => {
+                  const selected = templateId === template.id;
+                  return (
+                    <button
+                      key={template.id}
+                      type="button"
+                      className={`template-card${selected ? ' is-selected' : ''}`}
+                      aria-pressed={selected}
+                      onClick={() => chooseTemplate(template.id, template.prompt)}
+                    >
+                      <span className="template-text">
+                        <strong>{template.label}</strong>
+                        <small>{template.description}</small>
+                      </span>
+                      <span className="template-check" aria-hidden="true">
+                        {selected ? '✓' : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </fieldset>
 
-          <div className="prompt-block">
-            <label htmlFor="prompt" className="field-label">
-              2 · What should the prompt ask?
-            </label>
-            <input
-              id="prompt"
-              className="input input-prompt"
-              value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
-              maxLength={PROMPT_MAX}
-              placeholder="e.g. How are you arriving today?"
-              autoComplete="off"
-              aria-describedby={error ? 'create-error' : 'prompt-hint'}
-            />
-            <div className="prompt-hint-row">
-              <p id="prompt-hint" className="field-hint">
-                Shown big on the board and on every participant’s phone.
-              </p>
-              <span className="char-count">
-                {prompt.length}/{PROMPT_MAX}
-              </span>
+            <div className="field-group prompt-block">
+              <label htmlFor="prompt" className="step-label">
+                <span className="step-index" aria-hidden="true">
+                  2
+                </span>
+                What should the prompt ask?
+              </label>
+              <input
+                id="prompt"
+                className="input input-prompt"
+                value={prompt}
+                onChange={(event) => setPrompt(event.target.value)}
+                maxLength={PROMPT_MAX}
+                placeholder="e.g. How are you arriving today?"
+                autoComplete="off"
+                aria-describedby={error ? 'create-error' : 'prompt-hint'}
+              />
+              <div className="prompt-hint-row">
+                <p id="prompt-hint" className="field-hint">
+                  This shows at the top of the wall and on every phone.
+                </p>
+                <span className="char-count">
+                  {prompt.length}/{PROMPT_MAX}
+                </span>
+              </div>
+              {error && (
+                <p id="create-error" className="field-error" role="alert">
+                  {error}
+                </p>
+              )}
             </div>
-            {error && (
-              <p id="create-error" className="field-error" role="alert">
-                {error}
-              </p>
-            )}
+
+            <div className="create-actions">
+              <button type="submit" className="btn btn-coral btn-large" disabled={submitting}>
+                {submitting ? 'Opening your board…' : 'Create board →'}
+              </button>
+              <p className="field-hint">Free to use. Boards expire 24 hours after they open.</p>
+            </div>
           </div>
 
-          <div className="create-actions">
-            <button type="submit" className="btn btn-primary btn-large" disabled={submitting}>
-              {submitting ? 'Opening your board…' : 'Create board →'}
-            </button>
-            <p className="field-hint">Free · No sign-up · Boards expire automatically after 24 hours</p>
-          </div>
+          <aside className="create-aside">
+            <h2>What happens next</h2>
+            <ol>
+              <li>
+                <strong>You get a host screen.</strong> It holds the QR code, the join link and the
+                live wall.
+              </li>
+              <li>
+                <strong>People join from their phones.</strong> No app, no account. They pick a mood
+                and send their cat.
+              </li>
+              <li>
+                <strong>You read the room.</strong> Start a new prompt whenever you want a fresh
+                round.
+              </li>
+            </ol>
+          </aside>
         </form>
       </main>
 

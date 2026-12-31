@@ -37,7 +37,7 @@ The first five minutes of a workshop, user interview or retrospective are the mo
 - Landing page with a live demo wall and "join with a code".
 - Create a board from four prompt templates: Check-in, Retro, Session pulse, Custom.
 - Host console: big-screen wall, QR + join link with copy button, **New prompt** (starts a fresh round, archives earlier cats), **Close / Reopen board**.
-- Participant flow: name → mood (8 options) → optional caption → live Cataas preview → shuffle → send → success screen with **Edit my check-in**.
+- Participant flow: name → mood (8 options) → optional caption → live Cataas preview → shuffle → send → success screen with **Edit my cat**.
 - Live updates over Server-Sent Events with automatic polling fallback.
 - Pre-seeded `DEMO` board (five check-ins) that is recreated on every boot, so the wall is never empty when someone opens `/board/DEMO`.
 - Graceful degradation when Cataas is slow or down: hand-picked cats per mood, timeouts, one retry, a tested fallback tag per mood, server-side image cache, and a hand-drawn SVG placeholder as the last resort.
@@ -269,7 +269,7 @@ This product was built for the Purrfect Pitch exercise with an AI coding agent (
 ## Credits
 
 - **Cataas — Cat as a Service** by Kevin Balicot ([cataas.com](https://cataas.com)) — cat images, text rendering and the API that makes the product possible.
-- **Fonts:** Fraunces and DM Sans via Google Fonts (SIL Open Font License).
+- **Fonts:** Bricolage Grotesque, Instrument Sans and IBM Plex Mono via Google Fonts (SIL Open Font License).
 - Built by **Muhammad Amiruddin Bin Zulkifli** — [amiruan.site](https://amiruan.site/) · [github.com/Amirue](https://github.com/Amirue).
 
 ## License

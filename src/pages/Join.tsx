@@ -159,7 +159,7 @@ export default function Join() {
       return;
     }
     if (!moodId) {
-      setFormError('Pick the cat that matches your mood.');
+      setFormError('Pick a mood first.');
       return;
     }
 
@@ -171,7 +171,7 @@ export default function Join() {
         chosen = await requestPreview(moodId, cleanCaption);
       }
       if (!chosen) {
-        setFormError('We could not fetch a cat for that caption. Try shuffling or editing the caption.');
+        setFormError('We couldn’t fetch a cat for that caption. Try shuffling, or change the caption.');
         setSubmitting(false);
         return;
       }
@@ -212,16 +212,16 @@ export default function Join() {
 
   if (loading) {
     return (
-      <div className="join-page">
+      <div className="site join-page">
         <TopBar>
-          <span className="topbar-chip">Join · {code}</span>
+          <span className="topbar-code">Board {code}</span>
         </TopBar>
         <main className="join-main">
           <div className="join-skeleton" aria-live="polite">
             <div className="shimmer skeleton-line skeleton-line-short" />
             <div className="shimmer skeleton-line skeleton-line-title" />
             <div className="shimmer skeleton-block" />
-            <p className="field-hint center">Finding your board…</p>
+            <p className="field-hint">Loading the board…</p>
           </div>
         </main>
       </div>
@@ -230,17 +230,17 @@ export default function Join() {
 
   if (notFound) {
     return (
-      <div className="join-page">
+      <div className="site join-page">
         <TopBar>
-          <span className="topbar-chip">Join · {code}</span>
+          <span className="topbar-code">Board {code}</span>
         </TopBar>
-        <PageCard emoji="🙀" title="We couldn’t find that board">
+        <PageCard emoji="🙀" title="No live board with that code">
           <p className="message-body">
-            The code <code>{code || '—'}</code> doesn’t match a live board. It may have expired, or
-            the link may be incomplete. Double-check the code on the host’s screen.
+            Nothing matches <code>{code || '—'}</code>. Check the code on the host’s screen, or ask
+            them for a fresh link.
           </p>
-          <Link to="/" className="btn btn-primary">
-            Back to home
+          <Link to="/" className="btn btn-ink">
+            Go home
           </Link>
         </PageCard>
       </div>
@@ -249,13 +249,13 @@ export default function Join() {
 
   if (!board) {
     return (
-      <div className="join-page">
+      <div className="site join-page">
         <TopBar>
-          <span className="topbar-chip">Join · {code}</span>
+          <span className="topbar-code">Board {code}</span>
         </TopBar>
-        <PageCard emoji="😿" title="We couldn’t load this board">
+        <PageCard emoji="😿" title="Couldn’t load this board">
           <p className="message-body">{loadError ?? 'Something went wrong on the way to the cats.'}</p>
-          <button type="button" className="btn btn-primary" onClick={() => void loadBoard()}>
+          <button type="button" className="btn btn-ink" onClick={() => void loadBoard()}>
             Try again
           </button>
         </PageCard>
@@ -265,21 +265,19 @@ export default function Join() {
 
   if (currentSaved && !editing) {
     return (
-      <div className="join-page">
+      <div className="site join-page">
         <TopBar>
-          <span className="topbar-chip">Join · {code}</span>
+          <span className="topbar-code">Board {code}</span>
         </TopBar>
         <main className="join-main join-success">
-          <section className="success-head">
-            <p className="eyebrow">You’re on the board</p>
-            <h1 className="page-title">
-              Nice to meet you, <em>{currentSaved.name}.</em>
+          <header className="join-head">
+            <h1 className="join-title">
+              You’re on the wall, <span className="hl-coral">{currentSaved.name}</span>.
             </h1>
-            <p className="page-lede">
-              Your cat just landed on the live wall. Look up at the host’s screen — that one’s
-              yours.
+            <p className="join-sub">
+              Look at the host’s screen. Your cat is on it now, with your caption printed on top.
             </p>
-          </section>
+          </header>
 
           <div className="success-cat">
             <CatCard
@@ -298,25 +296,25 @@ export default function Join() {
 
           <div className="success-actions">
             <a
-              className="btn btn-primary btn-large"
+              className="btn btn-coral btn-large btn-block"
               href={`/board/${code}`}
               target="_blank"
               rel="noreferrer"
             >
-              View the live board ↗
+              Open the live wall ↗
             </a>
             <button
               type="button"
-              className="btn btn-secondary btn-large"
+              className="btn btn-outline btn-large btn-block"
               onClick={() => startEditing(currentSaved)}
             >
-              Edit my check-in
+              Edit my cat
             </button>
           </div>
 
           {board.status === 'closed' && (
             <p className="field-hint center">
-              This board is now closed, but your cat is still on the wall.
+              The board is closed now, but your cat is still on the wall.
             </p>
           )}
         </main>
@@ -327,21 +325,21 @@ export default function Join() {
 
   if (board.status === 'closed') {
     return (
-      <div className="join-page">
+      <div className="site join-page">
         <TopBar>
-          <span className="topbar-chip">Join · {code}</span>
+          <span className="topbar-code">Board {code}</span>
         </TopBar>
         <PageCard emoji="🌙" title="This board is closed">
           <p className="message-body">
-            The host has closed this check-in. Ask them to reopen it or start a new round — or peek
-            at the wall to see what the room said.
+            The host has paused check-ins. You can still look at the wall, or join again once they
+            reopen it.
           </p>
           <div className="message-actions">
-            <Link to={`/board/${code}`} className="btn btn-primary">
+            <Link to={`/board/${code}`} className="btn btn-ink">
               See the wall
             </Link>
-            <Link to="/" className="btn btn-ghost">
-              Back to home
+            <Link to="/" className="btn btn-outline">
+              Go home
             </Link>
           </div>
         </PageCard>
@@ -352,26 +350,25 @@ export default function Join() {
   const captionChanged = Boolean(preview && normalizeCaption(caption) !== preview.caption);
 
   return (
-    <div className="join-page">
+    <div className="site join-page">
       <TopBar>
-        <span className="topbar-chip">Join · {code}</span>
+        <span className="topbar-code">Board {code}</span>
       </TopBar>
 
       <main className="join-main">
-        <section className="join-prompt">
-          <p className="eyebrow">You’re joining a live check-in</p>
+        <header className="join-head">
           <h1 className="join-prompt-title">{board.prompt}</h1>
           <p className="join-prompt-sub">
             {board.participantCount === 0
               ? 'Be the first cat on the wall.'
               : `${board.participantCount} ${board.participantCount === 1 ? 'cat is' : 'cats are'} already on the wall.`}
           </p>
-        </section>
+        </header>
 
         <form className="join-form" onSubmit={(event) => void handleSubmit(event)} noValidate>
           <div className="field-group">
             <label htmlFor="join-name" className="field-label">
-              1 · Your name or nickname
+              Your name
             </label>
             <input
               id="join-name"
@@ -390,7 +387,7 @@ export default function Join() {
           </div>
 
           <fieldset className="field-group mood-fieldset">
-            <legend className="field-label">2 · How are you feeling right now?</legend>
+            <legend className="field-label">How are you feeling right now?</legend>
             <div className="mood-grid" role="group" aria-label="Choose your mood">
               {MOODS.map((mood) => {
                 const selected = moodId === mood.id;
@@ -421,7 +418,7 @@ export default function Join() {
 
           <div className="field-group">
             <label htmlFor="join-caption" className="field-label">
-              3 · Add a caption <span className="field-optional">(optional)</span>
+              Add a caption <span className="field-optional">optional</span>
             </label>
             <input
               id="join-caption"
@@ -439,7 +436,7 @@ export default function Join() {
             />
             <div className="prompt-hint-row">
               <p id="caption-hint" className="field-hint">
-                Cataas prints it onto your cat. Keep it short and sweet.
+                It gets printed on your cat. Keep it short.
               </p>
               <span className="char-count">
                 {caption.length}/{CAPTION_MAX}
@@ -453,12 +450,12 @@ export default function Join() {
                 <span className="preview-empty-emoji" aria-hidden="true">
                   🐾
                 </span>
-                <p>Pick a mood above and we’ll find a cat that gets you.</p>
+                <p>Pick a mood above and we’ll bring you a cat.</p>
               </div>
             ) : previewLoading ? (
               <div className="preview-card preview-loading">
                 <div className="shimmer preview-shimmer" aria-hidden="true" />
-                <p>Finding a cat that gets you…</p>
+                <p>Finding your cat…</p>
               </div>
             ) : preview ? (
               <div className="preview-card">
@@ -473,25 +470,23 @@ export default function Join() {
                 <div className="preview-actions">
                   <button
                     type="button"
-                    className="btn btn-shuffle"
+                    className="btn-shuffle"
                     onClick={shuffle}
                     disabled={previewLoading}
                   >
                     <span aria-hidden="true">↻</span> Shuffle cat
                   </button>
                   {preview.fallback && (
-                    <span className="preview-note">Cataas is napping — here’s a stand-in cat.</span>
+                    <span className="preview-note">
+                      Cataas is slow right now, so here’s a stand-in cat.
+                    </span>
                   )}
                 </div>
               </div>
             ) : previewError ? (
               <div className="preview-empty preview-error">
                 <p>{previewError}</p>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-small"
-                  onClick={shuffle}
-                >
+                <button type="button" className="btn btn-outline btn-small" onClick={shuffle}>
                   Try again
                 </button>
               </div>
@@ -500,7 +495,7 @@ export default function Join() {
 
           {captionChanged && !previewLoading && (
             <p className="preview-hint">
-              Caption changed — tap “Shuffle cat” for a new cat, or just send and we’ll update it.
+              Caption changed. Shuffle for a new cat, or just send and we’ll update this one.
             </p>
           )}
 
@@ -512,18 +507,18 @@ export default function Join() {
 
           <button
             type="submit"
-            className="btn btn-primary btn-large btn-block"
+            className="btn btn-coral btn-large btn-block"
             disabled={submitting || previewLoading}
           >
             {submitting
               ? 'Sending your cat…'
               : previewLoading
                 ? 'Finding your cat…'
-                : 'Send to the board →'}
+                : 'Send my cat to the wall →'}
           </button>
           <p className="field-hint center">
-            Your cat appears live on the host’s screen. You can edit it any time before the board
-            closes.
+            Your cat shows up on the host’s screen right away. You can edit it while the board is
+            open.
           </p>
         </form>
       </main>

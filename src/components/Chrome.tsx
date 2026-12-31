@@ -19,22 +19,24 @@ export function TopBar({ children }: { children?: ReactNode }) {
 export function SiteFooter() {
   return (
     <footer className="site-footer">
-      <p>
-        Built by Muhammad Amiruddin for the Netizen eXperience <strong>Purrfect Pitch</strong>
-        <span className="footer-dot" aria-hidden="true">
-          ·
-        </span>
-        Cats rendered live by{' '}
-        <a href="https://cataas.com" target="_blank" rel="noreferrer">
-          Cataas
-        </a>
-      </p>
+      <div className="footer-inner">
+        <p>
+          <strong>meowd.</strong> Live mood check-ins for workshops, lectures and team sessions.
+        </p>
+        <p>
+          Built by Muhammad Amiruddin for the Netizen eXperience Purrfect Pitch. Cats rendered by{' '}
+          <a href="https://cataas.com" target="_blank" rel="noreferrer">
+            Cataas
+          </a>
+          .
+        </p>
+      </div>
     </footer>
   );
 }
 
 export function LivePill({ live }: { live: LiveStatus }) {
-  const label = live === 'live' ? 'Live' : live === 'polling' ? 'Auto-refreshing' : 'Connecting…';
+  const label = live === 'live' ? 'Live' : live === 'polling' ? 'Auto-refresh' : 'Connecting';
   return (
     <span className={`live-pill is-${live}`} role="status">
       <span className="live-dot" aria-hidden="true" />

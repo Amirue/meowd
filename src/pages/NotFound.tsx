@@ -3,7 +3,7 @@ import { PageCard, TopBar } from '../components/Chrome.tsx';
 
 export default function NotFound() {
   return (
-    <div className="page-shell">
+    <div className="site inner-page">
       <TopBar>
         <Link className="topbar-link" to="/">
           ← Home
@@ -11,13 +11,13 @@ export default function NotFound() {
       </TopBar>
       <PageCard emoji="🧭" title="This page wandered off">
         <p className="message-body">
-          The link may be mistyped, or the page has moved. Let’s get you back to the cats.
+          The link may be wrong, or the page has moved. Let’s get you back to the cats.
         </p>
         <div className="message-actions">
-          <Link to="/" className="btn btn-primary">
-            Back to home
+          <Link to="/" className="btn btn-ink">
+            Go home
           </Link>
-          <Link to="/new" className="btn btn-secondary">
+          <Link to="/new" className="btn btn-outline">
             Start a board
           </Link>
         </div>

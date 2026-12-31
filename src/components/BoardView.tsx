@@ -11,13 +11,19 @@ import { QrCode } from './QrCode.tsx';
 function EmptyWall() {
   return (
     <div className="empty-wall">
-      <div className="empty-cards" aria-hidden="true">
-        <div className="empty-card">🐱</div>
-        <div className="empty-card">😺</div>
-        <div className="empty-card">😸</div>
+      <div className="empty-mark" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="30" height="30" fill="currentColor" focusable="false">
+          <ellipse cx="16" cy="21.5" rx="7.5" ry="6" />
+          <circle cx="7.5" cy="14" r="3.1" />
+          <circle cx="12.6" cy="9" r="3.2" />
+          <circle cx="19.4" cy="9" r="3.2" />
+          <circle cx="24.5" cy="14" r="3.1" />
+        </svg>
       </div>
-      <p className="empty-title">Waiting for the first cat…</p>
-      <p className="empty-sub">Scan the QR code or open the join link on your phone to add yours.</p>
+      <p className="empty-title">No cats on the wall yet</p>
+      <p className="empty-sub">
+        Scan the QR code with your phone, or open the join link, to add the first one.
+      </p>
     </div>
   );
 }
@@ -32,45 +38,46 @@ export function BoardView({
   hostSlot?: ReactNode;
 }) {
   const joinUrl = `${window.location.origin}/j/${board.code}`;
+  const countLabel =
+    board.participantCount === 0
+      ? 'No cats yet'
+      : `${board.participantCount} ${board.participantCount === 1 ? 'cat' : 'cats'} checked in`;
 
   return (
     <>
       {hostSlot}
       {board.status === 'closed' && (
         <div className="banner banner-closed" role="status">
-          <span aria-hidden="true">🌙</span> This board is closed. The wall is frozen — the host can
-          reopen it or start a new round.
+          <span aria-hidden="true">🌙</span>
+          <span>
+            This board is closed. The wall is frozen until the host reopens it or starts a new round.
+          </span>
         </div>
       )}
 
       <section className="board-head">
         <div className="board-headline">
-          <p className="eyebrow">
-            Round {board.round} · {board.status === 'open' ? 'Open' : 'Closed'}
-          </p>
-          <h1 className="board-prompt">{board.prompt}</h1>
-          <p className="board-sub">
-            {board.participantCount === 0
-              ? 'No cats yet — be the first!'
-              : `${board.participantCount} ${board.participantCount === 1 ? 'cat' : 'cats'} checked in`}
-            <span className="board-sub-dot" aria-hidden="true">
-              ·
-            </span>
+          <p className="board-meta">
+            <span>Round {board.round}</span>
+            <span className="meta-dot" aria-hidden="true" />
+            <span>{countLabel}</span>
+            <span className="meta-dot" aria-hidden="true" />
             <LivePill live={live} />
           </p>
+          <h1 className="board-prompt">{board.prompt}</h1>
           <Pulse board={board} />
         </div>
 
         <aside className="join-card" aria-label="Join this board">
           <div className="join-qr">
-            <QrCode text={joinUrl} size={172} />
+            <QrCode text={joinUrl} size={176} />
           </div>
           <div className="join-meta">
-            <p className="join-title">Join with your phone</p>
+            <p className="join-title">Join from a phone</p>
             <p className="join-url">{joinUrl.replace(/^https?:\/\//, '')}</p>
             <div className="join-actions">
-              <CopyButton text={joinUrl} label="Copy link" />
-              <Link className="btn btn-ghost btn-small" to={`/j/${board.code}`}>
+              <CopyButton text={joinUrl} label="Copy link" copylessLabel="Copied" />
+              <Link className="btn btn-small btn-outline" to={`/j/${board.code}`}>
                 Open join page
               </Link>
             </div>

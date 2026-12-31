@@ -6,81 +6,71 @@ import type { PublicBoard } from '../../shared/types.ts';
 import { api } from '../lib/api.ts';
 import { SiteFooter, TopBar } from '../components/Chrome.tsx';
 
-interface CollageCard {
+interface StageCard {
   imageUrl: string | null;
   name: string;
   moodId: string;
   caption: string;
 }
 
-const FALLBACK_CARDS: CollageCard[] = [
+const FALLBACK_CARDS: StageCard[] = [
   { imageUrl: null, name: 'Farah', moodId: 'sleepy', caption: 'running on 20% battery' },
   { imageUrl: null, name: 'Aiman', moodId: 'excited', caption: 'let’s gooo' },
   { imageUrl: null, name: 'Mei', moodId: 'curious', caption: 'here to learn everything' },
 ];
 
-const PAIN_POINTS = [
-  { emoji: '🦗', quote: '“So… can everyone see my screen?”', note: 'The first five minutes disappear into silence.' },
-  { emoji: '📉', quote: '“I’ll just drop a poll in the chat.”', note: 'Two responses out of twelve. Nobody feels obliged.' },
-  { emoji: '🧊', quote: '“Let’s wait for everyone to join.”', note: 'Cameras off, walls up, and the session starts cold.' },
-];
-
 const STEPS = [
   {
     number: '01',
-    emoji: '🔗',
     title: 'Open a board and share it',
-    body: 'Pick a prompt like “How are you arriving today?” and share the link or QR code on your screen. No accounts for anyone.',
+    body: 'Pick a prompt like “How are you arriving today?” and put the QR code on your screen. Nobody has to sign up.',
   },
   {
     number: '02',
-    emoji: '😸',
-    title: 'Everyone picks a mood cat',
-    body: 'On their phone, each person chooses the cat that matches their mood and adds a short caption. Cataas puts their words on the cat — live.',
+    title: 'Everyone picks a mood',
+    body: 'On their phone, each person chooses the cat that matches how they feel and adds a short caption. Cataas prints the caption onto the cat.',
   },
   {
     number: '03',
-    emoji: '✨',
-    title: 'Watch the room come alive',
-    body: 'Cats land on the shared wall in real time, and a room-pulse summary shows you the energy at a glance. Then start the real conversation.',
+    title: 'Read the room at a glance',
+    body: 'Cats land on the wall as they are sent, and the room pulse totals the moods. Start the conversation with what you see.',
   },
 ];
 
 const FEATURES = [
   {
-    emoji: '⏱️',
-    title: '20 seconds, zero accounts',
-    body: 'Participants scan, tap, type and send. Nothing to install, nothing to remember, no “please register first”.',
+    title: 'Join in seconds',
+    body: 'Scan the QR code or open the link. Enter a name, pick a mood, add a caption if you want one. No app and no account.',
   },
   {
-    emoji: '🎭',
-    title: 'Moods, not multiple choice',
-    body: 'Eight feelings — from Happy to Overwhelmed — each matched to its own cat. People say more with a caption than with a 1–5 rating.',
+    title: 'Moods, not a numbered scale',
+    body: 'Eight options from Happy to Overwhelmed, each with its own cat. One tap says how someone feels. A caption lets them say why.',
   },
   {
-    emoji: '📊',
-    title: 'A room pulse for the host',
-    body: 'See which moods are in the room and how they shift. Run the same check-in at the end of a session and compare the wall.',
+    title: 'A pulse you can read from the back of the room',
+    body: 'Every card shows up on the wall as it arrives. The room pulse counts which moods are in the room, so you can adjust the pace or run a closing round and compare.',
   },
   {
-    emoji: '📱',
-    title: 'Big screen + small screen',
-    body: 'Built for a projector in the room and a thumb on a phone. Live updates arrive by Server-Sent Events, with a polling fallback when networks wobble.',
+    title: 'Built for projectors and phones',
+    body: 'The host view is made for a big screen. The check-in is made for a thumb. Updates stream in live, with auto-refresh when the venue Wi-Fi wobbles.',
   },
 ];
 
 const CATAAS_NOTES = [
   {
-    title: 'Hand-picked cats, vetted tags',
-    body: 'The browser sends a mood — never a tag. Each mood maps to a curated set of Cataas cats, with allowlisted tag pools as a tested fallback.',
+    number: '01',
+    title: 'Hand-picked cats',
+    body: 'Each mood maps to eight Cataas cats chosen by eye, so a Happy card actually looks happy. Shuffle swaps in another from the same mood.',
   },
   {
-    title: 'Cats that stay put',
-    body: 'Each card is rendered once through Cataas and stored by its cat ID, so the cat you pick is the cat everyone sees, even after a refresh.',
+    number: '02',
+    title: 'The same cat every time',
+    body: 'Every card is rendered once with the participant’s caption and cached on our server. Refreshing the page never changes a cat.',
   },
   {
-    title: 'Graceful when Cataas naps',
-    body: 'Rendered images are proxied and cached on our server, requests time out and retry, and a hand-drawn placeholder keeps the board alive.',
+    number: '03',
+    title: 'Fails soft',
+    body: 'If Cataas is slow or a cat goes missing, Meowd tries the next pinned cat, then a vetted tag pool, then a hand-drawn placeholder. A check-in never fails.',
   },
 ];
 
@@ -105,7 +95,7 @@ export default function Landing() {
     };
   }, []);
 
-  const cards: CollageCard[] = (demo?.participants ?? []).slice(0, 3).map((participant) => ({
+  const cards: StageCard[] = (demo?.participants ?? []).slice(0, 3).map((participant) => ({
     imageUrl: participant.imageUrl,
     name: participant.name,
     moodId: participant.moodId,
@@ -120,7 +110,7 @@ export default function Landing() {
     event.preventDefault();
     const code = joinCode.trim().toUpperCase();
     if (!/^[A-Z0-9]{4,8}$/.test(code)) {
-      setJoinError('Enter the 4–8 character code shown on the host’s screen.');
+      setJoinError('Enter the code from the host’s screen (4 to 8 letters or numbers).');
       return;
     }
     setJoinError(null);
@@ -128,13 +118,13 @@ export default function Landing() {
   }
 
   return (
-    <div className="landing">
+    <div className="site landing">
       <TopBar>
         <a className="topbar-link topbar-link-nav" href="#how">
           How it works
         </a>
         <Link className="topbar-link topbar-link-nav" to="/board/DEMO">
-          Live demo
+          Demo wall
         </Link>
         <a
           className="topbar-link topbar-link-nav"
@@ -144,7 +134,7 @@ export default function Landing() {
         >
           GitHub
         </a>
-        <Link className="btn btn-primary btn-small" to="/new">
+        <Link className="btn btn-coral btn-small" to="/new">
           Start a board
         </Link>
       </TopBar>
@@ -152,23 +142,20 @@ export default function Landing() {
       <main>
         <section className="hero">
           <div className="hero-copy">
-            <p className="eyebrow eyebrow-pill">
-              <span className="eyebrow-dot" aria-hidden="true" />
-              Cat-powered check-ins for better sessions
-            </p>
             <h1 className="hero-title">
-              Read the room in <em>60 seconds.</em>
+              Read the room in <span className="hero-mark">60 seconds.</span>
             </h1>
             <p className="hero-lede">
-              Meowd turns a boring mood check-in into a live wall of cats that say how everyone
-              really feels — before the meeting gets quiet.
+              A live mood check-in for workshops, lectures and team sessions. Your audience scans a
+              QR code, picks how they feel, and gets a cat with their caption on it. The whole room
+              shows up on one wall.
             </p>
             <div className="hero-cta">
-              <Link to="/new" className="btn btn-primary btn-large">
-                Start a board — it’s free <span aria-hidden="true">→</span>
+              <Link to="/new" className="btn btn-coral btn-large">
+                Start a board
               </Link>
-              <Link to="/board/DEMO" className="btn btn-secondary btn-large">
-                See a live demo
+              <Link to="/board/DEMO" className="btn btn-outline btn-large">
+                Open the demo wall
               </Link>
             </div>
 
@@ -189,8 +176,8 @@ export default function Landing() {
                   spellCheck={false}
                   aria-describedby={joinError ? 'join-error' : undefined}
                 />
-                <button type="submit" className="btn btn-ghost">
-                  Join a board
+                <button type="submit" className="btn btn-ink">
+                  Join
                 </button>
               </div>
               {joinError && (
@@ -200,114 +187,138 @@ export default function Landing() {
               )}
             </form>
 
-            <p className="hero-note">No sign-up · Works on any phone · Powered by Cataas</p>
+            <p className="hero-note">
+              No sign-up for you or your audience. Works in any phone browser.
+            </p>
           </div>
 
           <div className="hero-art" aria-hidden="true">
-            <div className="hero-blob" />
-            {cards.map((card, index) => {
-              const mood = getMood(card.moodId);
-              return (
-                <div key={`${card.name}-${index}`} className={`collage-card collage-${index + 1}`}>
-                  <div
-                    className="collage-media"
-                    style={{ background: mood?.tint ?? '#FFD66B' } as CSSProperties}
-                  >
-                    {card.imageUrl ? (
-                      <img src={card.imageUrl} alt="" loading="lazy" />
-                    ) : (
-                      <>
-                        <span className="collage-emoji">{mood?.emoji ?? '🐱'}</span>
-                        <span className="collage-caption">{card.caption}</span>
-                      </>
-                    )}
-                  </div>
-                  <div className="collage-meta">
-                    <strong>{card.name}</strong>
-                    <span>{mood?.label ?? 'Mood'}</span>
-                  </div>
-                </div>
-              );
-            })}
-            <div className="hero-sticker">
-              <span className="sticker-dot" /> live wall
+            <div className="hero-stage">
+              <div className="stage-bar">
+                <span className="stage-brand">
+                  meowd<span className="stage-brand-dot">.</span>
+                </span>
+                <span className="stage-code">DEMO</span>
+                <span className="stage-live">
+                  <span className="stage-live-dot" /> Live
+                </span>
+              </div>
+              <div className="stage-wall">
+                {cards.map((card, index) => {
+                  const mood = getMood(card.moodId);
+                  return (
+                    <div key={`${card.name}-${index}`} className={`stage-card stage-card-${index + 1}`}>
+                      <div
+                        className="stage-card-media"
+                        style={{ background: mood?.tint ?? '#FFD66B' } as CSSProperties}
+                      >
+                        {card.imageUrl ? (
+                          <img src={card.imageUrl} alt="" loading="lazy" />
+                        ) : (
+                          <span className="stage-fallback">
+                            <span className="stage-fallback-emoji">{mood?.emoji ?? '🐱'}</span>
+                            <em>{card.caption}</em>
+                          </span>
+                        )}
+                      </div>
+                      <div className="stage-card-meta">
+                        <strong>{card.name}</strong>
+                        <span>{mood?.label ?? 'Mood'}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
+            <div className="stage-sticker">Live wall</div>
           </div>
         </section>
 
-        <section className="pain-strip" aria-label="Sound familiar?">
-          <p className="strip-title">Sound familiar?</p>
-          <div className="pain-grid">
-            {PAIN_POINTS.map((point) => (
-              <div key={point.quote} className="pain-card">
-                <span className="pain-emoji" aria-hidden="true">
-                  {point.emoji}
-                </span>
-                <p className="pain-quote">{point.quote}</p>
-                <p className="pain-note">{point.note}</p>
-              </div>
-            ))}
+        <section className="statement" aria-label="Why Meowd exists">
+          <div className="statement-inner">
+            <h2 className="statement-lead">Most sessions start with five awkward minutes.</h2>
+            <div className="statement-cols">
+              <p>
+                You ask how everyone is doing. A few people nod. A chat poll gets two replies. By
+                the time the room warms up, a quarter of the session is gone.
+              </p>
+              <p>
+                Meowd turns that moment into one wall everyone can see. People answer in seconds,
+                and you get a read of the room before you start.
+              </p>
+            </div>
+            <p className="statement-uses">
+              Workshops · Training days · University lectures · Team retrospectives · Onboarding ·
+              Client sessions
+            </p>
           </div>
         </section>
 
         <section className="section how" id="how">
-          <div className="section-head">
-            <p className="eyebrow">How it works</p>
-            <h2 className="section-title">
-              From cold open to <em>warm room</em> in three taps.
-            </h2>
-          </div>
-          <div className="step-grid">
+          <h2 className="section-title">Three steps, one minute.</h2>
+          <ol className="steps">
             {STEPS.map((step) => (
-              <article key={step.number} className="step-card">
-                <div className="step-top">
-                  <span className="step-number">{step.number}</span>
-                  <span className="step-emoji" aria-hidden="true">
-                    {step.emoji}
-                  </span>
-                </div>
-                <h3 className="step-title">{step.title}</h3>
-                <p className="step-body">{step.body}</p>
-              </article>
+              <li key={step.number} className="step">
+                <span className="step-num">{step.number}</span>
+                <h3>{step.title}</h3>
+                <p>{step.body}</p>
+              </li>
             ))}
-          </div>
+          </ol>
+        </section>
+
+        <section className="rooms" aria-label="Who Meowd is for">
+          <article className="room-card room-corporate">
+            <h2>For workshops and training rooms</h2>
+            <p>
+              Open with a check-in and close with a pulse. Trainers and facilitators see who is
+              following along before the quiz does.
+            </p>
+            <ul>
+              <li>Workshops, sprints and retrospectives</li>
+              <li>Corporate training and onboarding</li>
+              <li>Client discovery sessions</li>
+            </ul>
+          </article>
+          <article className="room-card room-lecture">
+            <h2>For lectures and tutorials</h2>
+            <p>
+              Ask the whole hall a question without making anyone raise a hand. A cluster of
+              Confused cats means explain it again before moving on.
+            </p>
+            <ul>
+              <li>University and college lectures</li>
+              <li>Tutorials, labs and bootcamps</li>
+              <li>Orientation and Q&amp;A sessions</li>
+            </ul>
+          </article>
         </section>
 
         <section className="section features" id="why">
-          <div className="section-head">
-            <p className="eyebrow">Why it works</p>
-            <h2 className="section-title">
-              Low effort for the room. <em>High signal</em> for the facilitator.
-            </h2>
-          </div>
-          <div className="feature-grid">
+          <h2 className="section-title features-title">One tap to answer. One glance to read.</h2>
+          <div className="features-grid">
             {FEATURES.map((feature) => (
-              <article key={feature.title} className="feature-card">
-                <span className="feature-emoji" aria-hidden="true">
-                  {feature.emoji}
-                </span>
-                <h3 className="feature-title">{feature.title}</h3>
-                <p className="feature-body">{feature.body}</p>
+              <article key={feature.title} className="feature">
+                <h3>{feature.title}</h3>
+                <p>{feature.body}</p>
               </article>
             ))}
           </div>
         </section>
 
-        <section className="section cataas-band" aria-label="How Cataas powers Meowd">
-          <div className="cataas-card">
-            <div className="cataas-head">
-              <p className="eyebrow eyebrow-light">Under the cute</p>
-              <h2 className="section-title section-title-light">
-                Every cat is a real <em>Cataas</em> render — handled with care.
-              </h2>
-              <p className="cataas-lede">
-                Cataas is the engine behind every card. We treat its open, community-tagged
-                library like production infrastructure, not a toy.
-              </p>
-            </div>
+        <section className="cataas" aria-label="How Cataas powers Meowd">
+          <div className="cataas-inner">
+            <h2 className="section-title">
+              Every cat is a live <span className="hl-butter">Cataas</span> render.
+            </h2>
+            <p className="cataas-lede">
+              Cataas turns each participant’s mood and caption into the image on their card. We
+              treat its community library like production infrastructure.
+            </p>
             <div className="cataas-grid">
               {CATAAS_NOTES.map((note) => (
-                <div key={note.title} className="cataas-note">
+                <div key={note.number} className="cataas-note">
+                  <span className="note-num">{note.number}</span>
                   <h3>{note.title}</h3>
                   <p>{note.body}</p>
                 </div>
@@ -316,22 +327,20 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="cta-band">
-          <div className="cta-card">
+        <section className="cta">
+          <div className="cta-inner">
             <div>
-              <h2 className="cta-title">
-                Your next workshop deserves better than “can everyone see my screen?”
-              </h2>
+              <h2 className="cta-title">Open a board. Share the code. See the room.</h2>
               <p className="cta-sub">
-                Open a board now, share the QR, and watch the room turn into cats.
+                Set-up takes about a minute. Your audience only needs the QR code.
               </p>
             </div>
             <div className="cta-actions">
-              <Link to="/new" className="btn btn-primary btn-large">
-                Start a board <span aria-hidden="true">→</span>
+              <Link to="/new" className="btn btn-ink btn-large">
+                Start a board
               </Link>
-              <Link to="/board/DEMO" className="btn btn-ghost btn-large">
-                Try the demo wall
+              <Link to="/board/DEMO" className="btn btn-outline btn-large">
+                Open the demo wall
               </Link>
             </div>
           </div>

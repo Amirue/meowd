@@ -104,7 +104,7 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
 - **US-P5** As a participant, I can edit my check-in before the board closes.
   - Re-submitting with the same browser-held token in the same round updates my entry in place, keeping a stable public id. My token is never exposed on public endpoints.
 - **US-P6** As a participant, I get clear feedback after submitting.
-  - Success screen shows my cat, a link to the live wall and an "Edit my check-in" action.
+  - Success screen shows my cat, a link to the live wall and an "Edit my cat" action.
 
 ### 5.3 Evaluation / pitch audience
 - **US-E1** Anyone can try the product immediately via a pre-seeded public demo wall at `/board/DEMO` without creating a board.

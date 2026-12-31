@@ -6,7 +6,7 @@ import { api, ApiError } from '../lib/api.ts';
 import { getHostKey } from '../lib/storage.ts';
 import { useBoard } from '../lib/useBoard.ts';
 import { BoardView } from '../components/BoardView.tsx';
-import { LivePill, PageCard, SiteFooter, TopBar } from '../components/Chrome.tsx';
+import { PageCard, SiteFooter, TopBar } from '../components/Chrome.tsx';
 
 type HostAuth = 'checking' | 'ok' | 'invalid';
 
@@ -88,7 +88,9 @@ export default function Host() {
       const updated = await api.startRound(code, hostKey, parsed.data);
       setBoard(updated);
       setPanelOpen(false);
-      showNotice(`Round ${updated.round} is live — the wall is fresh. Share the same link or QR; participants can check in again.`);
+      showNotice(
+        `Round ${updated.round} is live. The wall starts fresh, and the same link and QR still work.`,
+      );
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
         setHostAuth('invalid');
@@ -111,7 +113,7 @@ export default function Host() {
       showNotice(
         updated.status === 'closed'
           ? 'Board closed. The wall is frozen and new check-ins are paused.'
-          : 'Board reopened. Participants can check in again.',
+          : 'Board reopened. People can check in again with the same link.',
       );
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
@@ -126,13 +128,7 @@ export default function Host() {
 
   const topBar = (
     <TopBar>
-      <LivePill live={live} />
-      <a
-        className="topbar-link"
-        href={`/board/${code}`}
-        target="_blank"
-        rel="noreferrer"
-      >
+      <a className="topbar-link" href={`/board/${code}`} target="_blank" rel="noreferrer">
         Public wall ↗
       </a>
       <Link className="topbar-link topbar-link-hide-sm" to="/">
@@ -143,18 +139,17 @@ export default function Host() {
 
   if (!hostKey || hostAuth === 'invalid') {
     return (
-      <div className="host-page">
+      <div className="site host-page">
         {topBar}
-        <PageCard emoji="🔐" title="Host controls need your key">
+        <PageCard emoji="🔐" title="Host controls only open in the browser you made this board in">
           <p className="message-body">
-            Host controls only unlock in the browser you used to create this board. You can still
-            open the public wall, or start a fresh board.
+            You can still watch the public wall from here, or start a new board in this browser.
           </p>
           <div className="message-actions">
-            <Link to={`/board/${code}`} className="btn btn-primary">
+            <Link to={`/board/${code}`} className="btn btn-ink">
               Open the public wall
             </Link>
-            <Link to="/new" className="btn btn-secondary">
+            <Link to="/new" className="btn btn-outline">
               Start a new board
             </Link>
           </div>
@@ -165,7 +160,7 @@ export default function Host() {
 
   if (hostAuth === 'checking' || (loading && !board)) {
     return (
-      <div className="host-page">
+      <div className="site host-page">
         {topBar}
         <div className="page-center" aria-live="polite">
           <p className="field-hint">Unlocking host controls…</p>
@@ -176,13 +171,14 @@ export default function Host() {
 
   if (notFound) {
     return (
-      <div className="host-page">
+      <div className="site host-page">
         {topBar}
-        <PageCard emoji="🙀" title="We couldn’t find that board">
+        <PageCard emoji="🙀" title="We can’t find that board">
           <p className="message-body">
-            The code <code>{code || '—'}</code> doesn’t match a live board. It may have expired.
+            The code <code>{code || '—'}</code> doesn’t match a live board. Boards expire 24 hours
+            after they open.
           </p>
-          <Link to="/new" className="btn btn-primary">
+          <Link to="/new" className="btn btn-ink">
             Start a new board
           </Link>
         </PageCard>
@@ -192,11 +188,11 @@ export default function Host() {
 
   if (!board) {
     return (
-      <div className="host-page">
+      <div className="site host-page">
         {topBar}
-        <PageCard emoji="😿" title="We couldn’t load this board">
+        <PageCard emoji="😿" title="Couldn’t load this board">
           <p className="message-body">{error ?? 'Something went wrong on the way to the cats.'}</p>
-          <button type="button" className="btn btn-primary" onClick={() => void refresh()}>
+          <button type="button" className="btn btn-ink" onClick={() => void refresh()}>
             Try again
           </button>
         </PageCard>
@@ -205,21 +201,23 @@ export default function Host() {
   }
 
   const hostSlot = (
-    <section className="host-panel" aria-label="Host controls">
-      <div className="host-panel-head">
+    <section className="host-bar" aria-label="Host controls">
+      <div className="host-bar-row">
         <div>
-          <p className="eyebrow eyebrow-light">Host controls</p>
-          <h2 className="host-panel-title">
-            You’re hosting <span className="host-code">{board.code}</span>
-          </h2>
+          <p className="host-bar-label">
+            Hosting <code className="host-code">{board.code}</code>
+          </p>
+          <p className="host-bar-status">
+            Round {board.round} · {board.status === 'open' ? 'Open for check-ins' : 'Closed'}
+          </p>
         </div>
-        <div className="host-panel-actions">
-          <button type="button" className="btn btn-light" onClick={openRoundPanel} disabled={busy}>
+        <div className="host-bar-actions">
+          <button type="button" className="btn btn-butter" onClick={openRoundPanel} disabled={busy}>
             <span aria-hidden="true">＋</span> New prompt
           </button>
           <button
             type="button"
-            className="btn btn-light-ghost"
+            className="btn btn-ghost-light"
             onClick={() => void toggleStatus()}
             disabled={busy}
           >
@@ -254,12 +252,12 @@ export default function Host() {
               autoFocus
               autoComplete="off"
             />
-            <button type="submit" className="btn btn-primary" disabled={busy}>
+            <button type="submit" className="btn btn-butter" disabled={busy}>
               {busy ? 'Starting…' : `Start round ${board.round + 1}`}
             </button>
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn btn-ghost-light"
               onClick={() => setPanelOpen(false)}
               disabled={busy}
             >
@@ -267,8 +265,8 @@ export default function Host() {
             </button>
           </div>
           <p className="host-round-hint">
-            The wall clears for a fresh check-in. Earlier rounds are archived, and participants can
-            check in again with the same link or QR.
+            Round {board.round + 1} starts with an empty wall. Earlier rounds stay saved and the same
+            QR code and link keep working.
           </p>
         </form>
       )}
@@ -276,7 +274,7 @@ export default function Host() {
   );
 
   return (
-    <div className="host-page">
+    <div className="site host-page">
       {topBar}
       <main className="board-main">
         <BoardView board={board} live={live} hostSlot={hostSlot} />

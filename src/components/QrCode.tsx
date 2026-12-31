@@ -19,7 +19,7 @@ export function QrCode({
       width: Math.max(240, size * 2),
       margin: 2,
       errorCorrectionLevel: 'M',
-      color: { dark: '#1E1A17', light: '#FFFFFF' },
+      color: { dark: '#14130F', light: '#FFFDF7' },
     })
       .then((url) => {
         if (active) setSrc(url);

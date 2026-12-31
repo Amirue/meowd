@@ -204,7 +204,7 @@ All host routes (`GET /host`, `POST /round`, `POST /status`) require `x-host-key
 | 7 | **No accounts; browser-held tokens & host key** | Zero friction for participants and hosts; scope fits the exercise | Host console is tied to the creating browser; no team sharing | Team workspaces with magic links/SSO |
 | 8 | **Ephemeral, 24 h boards; rounds archive in place** | Privacy by default; simple lifecycle | No history UI yet | Persistent sessions + before/after analytics |
 | 9 | **In-memory rate limiting & preview cache** | No extra infrastructure for a single instance | Resets on restart; per-instance only | Redis when scaling horizontally |
-| 10 | **Hand-written CSS + Google Fonts (Fraunces + DM Sans)** | Distinctive, cohesive visual identity without shipping a UI framework; fast build | More CSS to maintain; one external font request (system fallback if offline) | Design system adoption |
+| 10 | **Hand-written CSS + Google Fonts (Bricolage Grotesque + Instrument Sans + IBM Plex Mono)** | Poster-style workshop look (warm paper, deep ink, electric coral, butter yellow) that reads as credible for corporate training and lecture halls without shipping a UI framework; every colour, radius, shadow and typeface is a token in `src/styles.css`; fast build | More CSS to maintain; one external font request (system fallback if offline) | Design system adoption |
 
 ---
 
