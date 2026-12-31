@@ -10,6 +10,14 @@ import { PageCard, SiteFooter, TopBar } from '../components/Chrome.tsx';
 
 type HostAuth = 'checking' | 'ok' | 'invalid';
 
+const PROMPT_IDEAS = [
+  'How was today’s session?',
+  'How confident do you feel now?',
+  'How are you leaving today?',
+  'What should we keep doing?',
+  'One word for this sprint',
+];
+
 export default function Host() {
   const params = useParams();
   const location = useLocation();
@@ -23,6 +31,7 @@ export default function Host() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [presenting, setPresenting] = useState(false);
   const noticeTimer = useRef<number | null>(null);
 
   const { board, setBoard, loading, notFound, error, live, refresh } = useBoard(code);
@@ -33,6 +42,29 @@ export default function Host() {
     },
     [],
   );
+
+  // Presenter shortcuts: F toggles a clean projector screen, Esc leaves it.
+  // The spotlight handles its own Esc and marks the event as handled first.
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.key === 'f' || event.key === 'F') {
+        event.preventDefault();
+        setPresenting((current) => !current);
+      } else if (event.key === 'Escape' && presenting && !document.querySelector('.spotlight')) {
+        setPresenting(false);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [presenting]);
 
   useEffect(() => {
     if (!hostKey) {
@@ -218,6 +250,14 @@ export default function Host() {
           <button
             type="button"
             className="btn btn-ghost-light"
+            onClick={() => setPresenting(true)}
+            title="Clean screen for a projector (F)"
+          >
+            <span aria-hidden="true">▶</span> Present
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost-light"
             onClick={() => void toggleStatus()}
             disabled={busy}
           >
@@ -264,6 +304,18 @@ export default function Host() {
               Cancel
             </button>
           </div>
+          <div className="prompt-ideas" role="group" aria-label="Prompt ideas">
+            {PROMPT_IDEAS.map((idea) => (
+              <button
+                key={idea}
+                type="button"
+                className={`prompt-idea${newPrompt === idea ? ' is-active' : ''}`}
+                onClick={() => setNewPrompt(idea)}
+              >
+                {idea}
+              </button>
+            ))}
+          </div>
           <p className="host-round-hint">
             Round {board.round + 1} starts with an empty wall. Earlier rounds stay saved and the same
             QR code and link keep working.
@@ -274,11 +326,20 @@ export default function Host() {
   );
 
   return (
-    <div className="site host-page">
+    <div className={`site host-page${presenting ? ' is-presenting' : ''}`}>
       {topBar}
       <main className="board-main">
-        <BoardView board={board} live={live} hostSlot={hostSlot} />
+        <BoardView key={board.code} board={board} live={live} hostSlot={hostSlot} />
       </main>
+      {presenting && (
+        <button
+          type="button"
+          className="present-exit btn btn-butter"
+          onClick={() => setPresenting(false)}
+        >
+          Exit present mode <span className="kbd" aria-hidden="true">Esc</span>
+        </button>
+      )}
       <SiteFooter />
     </div>
   );

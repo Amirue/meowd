@@ -16,12 +16,13 @@ Print this. Rehearse it twice with a timer. The demo is the most memorable part 
 
 | Time | Do | Say | If it breaks |
 | --- | --- | --- | --- |
-| 0:00 | Switch to tab A (host screen). Point at the prompt, the QR/join card, the empty wall. | "This is what the facilitator sees. One prompt, one link, one QR — no sign-up." | If the page is slow, talk through tab C (DEMO wall) |
+| 0:00 | Switch to tab A (host screen). Point at the prompt and the big QR card on the empty splash. | "This is what the facilitator sees. Before anyone joins, the screen is just the prompt and a big QR code." | If the page is slow, talk through tab C (DEMO wall) |
 | 0:20 | "Can you scan that QR and check in? Pick whatever cat matches your energy right now." | "Name, mood, optional caption. Cataas renders their words onto the cat." | If they can't scan: "No problem — I'll do it from my phone." Use your phone |
-| 0:45 | Wait for the first card to land. Point at it. | "And there's [name]'s cat, live on everyone's screen. Same cat for every viewer, every refresh." | If nobody joins: submit from your pre-loaded phone now |
-| 1:15 | Show the **Room pulse** chips. | "This is the facilitator's read of the room — at a glance, before we even start." | Skip; continue |
-| 1:30 | On your phone, open the join page again (or use a second browser tab on the laptop as a participant). Pick a different mood, add a caption, tap **Shuffle cat** once, submit. | "I'll add another one — I'm feeling 'Overwhelmed: too many tabs'. Shuffle gives me another cat for the same mood." | If Cataas is slow: wait a beat, narrate the caching/fallback honestly |
-| 2:15 | Back on tab A: click **New prompt** → *"How was today's session?"* → **Start round 2**. | "And after the session, the facilitator runs the same check-in with a closing prompt — the wall resets for the new pulse." | Use tab C / screenshots |
+| 0:45 | First card lands. Point at the **Just in** badge, the arrival toast, and the pulse chip that just ticked up. | "And there's [name]'s cat, live on everyone's screen. Same cat for every viewer, every refresh." | If nobody joins: submit from your pre-loaded phone now |
+| 1:10 | Click a **Room pulse** chip (e.g. Confused) → the wall dims everything else and shows "Showing 1 Confused cat of 8". Click **Show all**. | "The pulse is also a filter. Three people said Confused — that's where I'd slow down." | Skip; continue |
+| 1:35 | Click any cat card → **spotlight** opens. Press → once, then Esc. | "One cat, full size, with their caption. Arrow keys browse the wall; Esc closes it." | Skip; continue |
+| 2:00 | Press **F** (or click **Present**) to hide the chrome for a clean projector view; Esc exits. | "For the projector, Present mode strips the controls and leaves the room." | Skip; controls come back with Esc |
+| 2:15 | Back on controls: click **New prompt** → click the idea chip *"How was today's session?"* → **Start round 2**. | "And after the session, the facilitator runs the same check-in with a closing prompt — the wall resets for the new pulse." | Use tab C / screenshots |
 | 2:45 | Ask the panel to check in again for round 2 (or do it from the phone). | "Round 2 — earlier cats are archived, same link." | Skip if short on time |
 | 3:15 | Return to the deck (Slide 6). | "So that's the product. Now — how Cataas actually powers it." | Move on |
 

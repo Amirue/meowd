@@ -16,6 +16,10 @@ Built by **Muhammad Amiruddin Bin Zulkifli** for the Netizen eXperience *Purrfec
 | --- | --- |
 | ![Host wall with live check-ins](docs/screenshots/host-live.png) | ![Participant previewing their cat on a phone](docs/screenshots/join-mobile.png) |
 
+| Mood-chip filter on the wall | Cat spotlight |
+| --- | --- |
+| ![Filtering the wall to one mood](docs/screenshots/host-filter.png) | ![Spotlight on one cat](docs/screenshots/host-spotlight.png) |
+
 ---
 
 ## The problem
@@ -36,7 +40,7 @@ The first five minutes of a workshop, user interview or retrospective are the mo
 
 - Landing page with a live demo wall and "join with a code".
 - Create a board from four prompt templates: Check-in, Retro, Session pulse, Custom.
-- Host console: big-screen wall, QR + join link with copy button, **New prompt** (starts a fresh round, archives earlier cats), **Close / Reopen board**.
+- Host console: big-screen wall, QR + join link with copy button, **mood-chip filter** (click a pulse chip to spotlight that mood; hover to preview), **cat spotlight** (click any card for a large view; ← → browse matching cats, Esc closes), **Just in** badge + arrival toast for live check-ins, **Present mode** (the Present button or `F` hides the chrome for a projector; `Esc` exits), **New prompt** with prompt idea chips (starts a fresh round, archives earlier cats), **Close / Reopen board**, and a full-width scan-to-join splash while the wall is empty.
 - Participant flow: name → mood (8 options) → optional caption → live Cataas preview → shuffle → send → success screen with **Edit my cat**.
 - Live updates over Server-Sent Events with automatic polling fallback.
 - Pre-seeded `DEMO` board (five check-ins) that is recreated on every boot, so the wall is never empty when someone opens `/board/DEMO`.

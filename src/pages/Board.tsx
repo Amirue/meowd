@@ -51,7 +51,7 @@ export default function Board() {
             </Link>
           </PageCard>
         ) : board ? (
-          <BoardView board={board} live={live} />
+          <BoardView key={board.code} board={board} live={live} />
         ) : (
           <PageCard emoji="😿" title="Couldn’t load this board">
             <p className="message-body">{error ?? 'Something went wrong on the way to the cats.'}</p>
