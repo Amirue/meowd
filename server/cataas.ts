@@ -27,6 +27,8 @@ interface CataasMeta {
 }
 
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+/** How many pinned cats to try per resolve before dropping through to tag pools. */
+const PINNED_ATTEMPTS = 2;
 
 class CataasHttpError extends Error {
   readonly status: number;
@@ -53,8 +55,12 @@ function sleep(ms: number): Promise<void> {
  * Thin, defensive client for the Cataas endpoints Meowd actually needs.
  *
  * Design notes
- * - The mood catalogue (shared/moods.ts) is the only source of tags. No
- *   user-supplied tag ever reaches Cataas.
+ * - The mood catalogue (shared/moods.ts) is the only source of cat ids and
+ *   tags. No user-supplied tag ever reaches Cataas.
+ * - Each mood first tries its hand-picked `catIds`, so the cat visibly matches
+ *   the mood. The pinned id is shuffled (and never the one just served) so
+ *   "Shuffle cat" varies. If those fail, we fall back to the allowlisted tag
+ *   pools below.
  * - `json=true` gives us the cat id plus the exact rendered image URL, which
  *   we persist so a participant's cat is stable across refreshes and viewers.
  * - Each tag is tried once (with one quick retry for the primary tag), then the
@@ -66,6 +72,8 @@ export class CataasClient implements CataasLike {
   private readonly jsonTimeoutMs: number;
   private readonly imageTimeoutMs: number;
   private readonly fetchImpl: typeof fetch;
+  /** Last pinned cat served per mood, so a shuffle doesn't repeat it. */
+  private readonly lastPinnedByMood = new Map<string, string>();
 
   constructor(options: CataasOptions = {}) {
     this.baseUrl = (options.baseUrl ?? 'https://cataas.com').replace(/\/+$/, '');
@@ -79,6 +87,19 @@ export class CataasClient implements CataasLike {
     if (!mood) throw new Error(`Unknown mood: ${moodId}`);
 
     const cleanCaption = caption.replace(/\s+/g, ' ').trim().slice(0, 200);
+
+    // 1) Hand-picked cats that visibly match the mood (bounded to 2 attempts).
+    for (const catId of this.pickPinnedCats(moodId, mood.catIds)) {
+      try {
+        const cat = await this.fetchCat(catId, cleanCaption);
+        this.lastPinnedByMood.set(moodId, catId);
+        return { ...cat, usedTag: catId, usedFallbackTag: false };
+      } catch {
+        // Try the next pinned cat; tag pools below are the safety net.
+      }
+    }
+
+    // 2) Allowlisted tag pools — only reached when the pinned cats failed.
     const tags = [mood.tag, mood.fallbackTag].filter((tag, index, all) => all.indexOf(tag) === index);
 
     for (let index = 0; index < tags.length; index += 1) {
@@ -98,6 +119,24 @@ export class CataasClient implements CataasLike {
     }
 
     return null;
+  }
+
+  /**
+   * Up to two distinct pinned cat ids, chosen at random and skipping the cat
+   * this mood served last time. Bounded so a Cataas outage stays fast before
+   * we drop through to the tag pools.
+   */
+  private pickPinnedCats(moodId: string, catIds: readonly string[]): string[] {
+    const last = this.lastPinnedByMood.get(moodId);
+    const withoutLast = catIds.filter((id) => id !== last);
+    const pool = [...(withoutLast.length > 0 ? withoutLast : catIds)];
+    const picks: string[] = [];
+    const wanted = Math.min(PINNED_ATTEMPTS, pool.length);
+    while (picks.length < wanted) {
+      const index = Math.floor(Math.random() * pool.length);
+      picks.push(pool.splice(index, 1)[0] as string);
+    }
+    return picks;
   }
 
   private async fetchCat(

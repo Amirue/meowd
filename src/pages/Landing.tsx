@@ -71,8 +71,8 @@ const FEATURES = [
 
 const CATAAS_NOTES = [
   {
-    title: 'Only safe, tested tags',
-    body: 'The browser sends a mood — never a tag. The server maps it to an allowlist of vetted Cataas tags, each with a tested fallback.',
+    title: 'Hand-picked cats, vetted tags',
+    body: 'The browser sends a mood — never a tag. Each mood maps to a curated set of Cataas cats, with allowlisted tag pools as a tested fallback.',
   },
   {
     title: 'Cats that stay put',

@@ -76,14 +76,19 @@ Browser ── POST /api/previews { moodId, caption } ──► app
   rate limit (per IP, 150 / 10 min)
   validate with Zod (moodId ∈ allowlist; caption ≤ 60; control chars rejected)
   cataas.resolveMoodCat(moodId, caption):
-      for tag in [primary, fallback]:
-        attempt (primary: up to 2 attempts, fallback: 1):
-          GET {base}/cat/{tag}[/says/{encodedCaption}]?json=true&width=640&height=640&fit=cover&position=center
-               [&font=Impact&fontSize=40&fontColor=white&fontBackground=%23000000]   (timeout 3.5s)
-          validate { id, url } and that url starts with base URL
-          GET {rendered url}                                                       (timeout 6s)
-          validate content-type image/*, 0 < bytes ≤ 8 MB
-        on HTTP 4xx (except 429): do not retry the same tag → next tag
+      step 1 — hand-picked cats: pick up to 2 distinct ids from mood.catIds
+               (shuffled, never the cat this mood served last time):
+        GET {base}/cat/{id}[/says/{encodedCaption}]?json=true&width=640&height=640&fit=cover&position=center
+             [&font=Impact&fontSize=40&fontColor=white&fontBackground=%23000000]   (timeout 3.5s)
+        validate { id, url } and that url starts with base URL
+        GET {rendered url}                                                         (timeout 6s)
+        validate content-type image/*, 0 < bytes ≤ 8 MB
+        on any failure: try the next pinned cat → then fall through to tags
+      step 2 — tag pools, only if every pinned cat failed:
+        for tag in [primary, fallback]:
+          attempt (primary: up to 2 attempts, fallback: 1):
+            same requests as above with {tag} instead of {id}
+          on HTTP 4xx (except 429): do not retry the same tag → next tag
   on success: media.saveImage(sha1(catId|url)) → /media/<hash>.jpg
   on total failure: media.saveSvg(fallbackSvg(moodId, caption)) → /media/<hash>.svg
   store record in in-memory preview cache (≤ 500 entries, FIFO eviction)
@@ -158,13 +163,13 @@ All host routes (`GET /host`, `POST /round`, `POST /status`) require `x-host-key
 
 - **Input handling:** Zod schemas in `shared/schemas.ts`; max lengths (name 24, caption 60, prompt 100); control characters rejected; captions collapse whitespace. React escapes all text; SQL uses prepared statements.
 - **No SSRF:** the Cataas image URL returned in metadata must start with the configured base URL before we fetch it.
-- **Tag injection:** impossible by construction — the browser sends a mood id validated against `z.enum(MOOD_IDS)`; the server owns the tag mapping. Cataas's open tag list is never sent to the browser.
+- **Tag injection:** impossible by construction — the browser sends a mood id validated against `z.enum(MOOD_IDS)`; the server owns the cat-id and tag mapping. Cataas's open tag list is never sent to the browser.
 - **Media serving:** `/media/:file` only accepts `^[a-f0-9]{24}\.(jpg|png|webp|avif|gif|svg)$` and joins inside the media directory; path traversal attempts return 404.
 - **Host key:** random 192-bit value, timing-safe comparison, not in URLs, not in public payloads.
 - **Participant identity:** no accounts, no emails, no cookies. A random browser-held token edits one check-in; public ids are independent random hex.
 - **Headers:** `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`, `Permissions-Policy` denies camera/mic/geo; `x-powered-by` disabled.
 - **Request limits:** JSON body limit 16 kb; rate limits on board creation, previews, submissions. `trust proxy` = 1 so Render's `X-Forwarded-For` gives the real client IP.
-- **Data lifecycle:** boards expire after 24 h; SQLite rows + cached images are removed lazily/hourly; nothing is shared with third parties except the caption and chosen tag sent to Cataas for rendering (no names are sent to Cataas).
+- **Data lifecycle:** boards expire after 24 h; SQLite rows + cached images are removed lazily/hourly; nothing is shared with third parties except the caption and the server-chosen cat id/tag sent to Cataas for rendering (no names are sent to Cataas).
 
 **Gaps I would close before a public launch:** caption moderation/reporting, a real CSP header, account-level auth for host workspaces, persistent audit logs, and a DPA/PDPA review for client data.
 
@@ -174,7 +179,7 @@ All host routes (`GET /host`, `POST /round`, `POST /status`) require `x-host-key
 
 | Layer | Tool | What is verified |
 | --- | --- | --- |
-| Cataas client | Vitest + mocked `fetch` | encoding, empty captions, retry/fallback policy, timeouts, hostile metadata, non-image responses |
+| Cataas client | Vitest + mocked `fetch` | encoding, empty captions, pinned-cat-first selection, shuffle not repeating the last cat, next pinned cat on 4xx, fallback-tag pools, primary-tag retry on 5xx, timeouts, hostile metadata, non-image responses |
 | Media store | Vitest + temp dir | deterministic cache keys, lookup, traversal rejection, SVG escaping/wrapping |
 | Rate limiter | Vitest + fake clock | limit, `retryAfter`, window recovery, per-key isolation |
 | Demo seeding | Vitest + fake Cataas | five ordered check-ins, placeholder fallback, idempotent re-seed |
@@ -195,7 +200,7 @@ All host routes (`GET /host`, `POST /round`, `POST /status`) require `x-host-key
 | 3 | **SQLite (`node:sqlite`)** | Relational model, transactions, zero-ops single file, in-memory for tests | Single writer/instance; ephemeral on free hosts; no replication | Multi-instance / persistent history → Postgres |
 | 4 | **SSE + version refetch** over WebSockets | Updates are one-way; works over plain HTTP; trivial server fan-out; polling fallback is natural | Slightly more bytes on each change (one small GET); no client→server push channel | Interactive features (e.g. live reactions, drawing) |
 | 5 | **Server-side Cataas proxy + disk cache** | Stable images, browser-cacheable immutable URLs, protection from Cataas latency/outage, no third-party requests from participants | Extra disk usage; images live only as long as the instance's disk | Object storage + CDN at scale |
-| 6 | **Mood allowlist with fallback tags** | Safety (open tags include NSFW labels) + reliability (some tags have 0 cats) | Limited to 8 curated moods for now; "Overwhelmed" maps to the funnier `screaming` tag | Custom mood packs curated and reviewed per workspace |
+| 6 | **Hand-picked cats per mood + tag fallback** | A reliable visual match — Cataas tags are community-applied and tiny for some moods (`happy` 8, `excited` 2), so a random tag cat can look off. Server-side allowlist only (open tags include NSFW labels); allowlisted tag pools stay as a safety net | Limited to 8 curated moods for now; each mood has 8 pinned cats, so repeat users see familiar ones; "Overwhelmed" tag fallback is the funnier `screaming` | Custom mood packs curated and reviewed per workspace; larger curated cat packs |
 | 7 | **No accounts; browser-held tokens & host key** | Zero friction for participants and hosts; scope fits the exercise | Host console is tied to the creating browser; no team sharing | Team workspaces with magic links/SSO |
 | 8 | **Ephemeral, 24 h boards; rounds archive in place** | Privacy by default; simple lifecycle | No history UI yet | Persistent sessions + before/after analytics |
 | 9 | **In-memory rate limiting & preview cache** | No extra infrastructure for a single instance | Resets on restart; per-instance only | Redis when scaling horizontally |

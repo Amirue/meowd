@@ -40,7 +40,7 @@ The first five minutes of a workshop, user interview or retrospective are the mo
 - Participant flow: name → mood (8 options) → optional caption → live Cataas preview → shuffle → send → success screen with **Edit my check-in**.
 - Live updates over Server-Sent Events with automatic polling fallback.
 - Pre-seeded `DEMO` board (five check-ins) that is recreated on every boot, so the wall is never empty when someone opens `/board/DEMO`.
-- Graceful degradation when Cataas is slow or down: timeouts, one retry, a tested fallback tag per mood, server-side image cache, and a hand-drawn SVG placeholder as the last resort.
+- Graceful degradation when Cataas is slow or down: hand-picked cats per mood, timeouts, one retry, a tested fallback tag per mood, server-side image cache, and a hand-drawn SVG placeholder as the last resort.
 
 **Deliberately out of scope for the MVP** (see [Roadmap](#roadmap)): accounts, persistent team workspaces, analytics over time, custom mood packs, Slack/Teams/Miro embeds, native apps, billing.
 
@@ -50,32 +50,34 @@ The first five minutes of a workshop, user interview or retrospective are the mo
 
 Cataas is not a sticker on top of a form — it is the rendering engine for every participant's expression.
 
-| Mood | Primary tag (cats found) | Fallback tag (cats found) |
+| Mood | Hand-picked cats (tried first) | Fallback tag pool → fallback (cats found) |
 | --- | --- | --- |
-| Happy 😸 | `happy` (8) | `cute` (100+) |
-| Excited 🤩 | `excited` (2) | `silly` (31) |
-| Curious 🧐 | `curious` (3) | `thinking` (3) |
-| Chill 😌 | `chill` (4) | `relaxed` (2) |
-| Sleepy 😴 | `sleepy` (56) | `tired` (10) |
-| Confused 🙀 | `confused` (11) | `derp` (5) |
-| Grumpy 😾 | `grumpy` (5) | `angry` (25) |
-| Overwhelmed 😵‍💫 | `screaming` (3) | `shocked` (7) |
+| Happy 😸 | 8 curated cat IDs | `happy` (8) → `cute` (100+) |
+| Excited 🤩 | 8 curated cat IDs | `excited` (2) → `silly` (31) |
+| Curious 🧐 | 8 curated cat IDs | `curious` (3) → `thinking` (3) |
+| Chill 😌 | 8 curated cat IDs | `chill` (4) → `relaxed` (2) |
+| Sleepy 😴 | 8 curated cat IDs | `sleepy` (56) → `tired` (10) |
+| Confused 🙀 | 8 curated cat IDs | `confused` (11) → `derp` (5) |
+| Grumpy 😾 | 8 curated cat IDs | `grumpy` (5) → `angry` (25) |
+| Overwhelmed 😵‍💫 | 8 curated cat IDs | `screaming` (3) → `shocked` (7) |
 
-*Tag counts checked live against `/api/cats?tags=<tag>&limit=100` on 29 December 2026.*
+*Tag pools are deliberately uneven — the whole Cataas library is ~2,200 community-tagged cats, and `happy` has 8 while `excited` has 2. That's why each mood first tries its own hand-picked cats (each one visually checked and live-tested on 1 Jan 2027) and only falls back to tag pools if those fail. Tag counts checked live against `/api/cats?tags=<tag>&limit=100` on 29 December 2026.*
 
 **Endpoints used**
 
 | Endpoint | What we use it for |
 | --- | --- |
-| `GET /cat/{tag}/says/{text}?json=true&width=640&height=640&fit=cover&fontSize=40&fontColor=white&fontBackground=%23000000` | Renders a mood cat with the participant's caption. Returns `{ id, tags, url, mimetype }`; we keep `id` and the exact rendered `url`. |
-| `GET /cat/{tag}?json=true&width=640&height=640&fit=cover` | Same, for check-ins with no caption. |
-| `GET /api/cats?tags=<tag>&limit=100` | Used during research to verify each allowlisted tag actually has cats (the API returns `[]` for unknown tags while `/cat/{tag}` returns 404). |
+| `GET /cat/{id}/says/{text}?json=true&width=640&height=640&fit=cover&fontSize=40&fontColor=white&fontBackground=%23000000` | Primary: renders a hand-picked mood cat with the participant's caption. Returns `{ id, tags, url, mimetype }`; we keep `id` and the exact rendered `url`. |
+| `GET /cat/{tag}/says/{text}?json=true&width=640&height=640&fit=cover&fontSize=40&fontColor=white&fontBackground=%23000000` | Fallback when the pinned cats are unavailable: renders a cat from the allowlisted mood tag pool. |
+| `GET /cat/{id}?json=true...` / `GET /cat/{tag}?json=true...` | Same, for check-ins with no caption. |
+| `GET /api/cats?tags=<tag>&limit=100` | Used during research to verify each allowlisted tag actually has cats (the API returns `[]` for unknown tags while `/cat/{tag}` returns 404). Also used to audit the library while picking the hand-picked cats. |
+| `GET /cat/{id}/says/{text}?json=true` (one-off) | Used to live-verify all 64 hand-picked cats on 1 Jan 2027 before pinning them. |
 
 **Why the integration is built the way it is**
 
-- **No free-form tags.** Cataas has an open community tag vocabulary that includes NSFW and offensive labels, and some tags have no cats. The browser only ever sends a *mood id*; the server maps it to an allowlisted tag from [`shared/moods.ts`](shared/moods.ts). `/api/tags` is never exposed to the client.
+- **No free-form tags — hand-picked cats first.** Cataas is a finite, community-tagged library (~2,200 cats; `happy` has 8, `excited` has 2, and the open vocabulary includes NSFW labels), so the look of a "happy" tag cat isn't guaranteed. The browser only ever sends a *mood id*; for each mood [`shared/moods.ts`](shared/moods.ts) holds 8 hand-picked cat IDs that visibly match the mood. The server requests one of those first (shuffled, never repeating the one it just served), and only if they fail does it drop to the allowlisted tag pools — each with a tested fallback. `/api/tags` is never exposed to the client.
 - **Stable cats.** A random image URL changes on every request. We request `json=true`, store the returned cat `id` and rendered `url` with the check-in, download the rendered image once, and serve it from our own content-addressed `/media/<hash>.jpg` URL. The cat a participant sees is the cat every viewer sees, on every refresh.
-- **Caching & resilience.** Rendered images are cached on disk and served with `Cache-Control: immutable`. Outbound requests have timeouts (3.5 s metadata / 6 s image). The primary tag gets one retry on 5xx/network errors; 4xx skips straight to the fallback tag; after that we draw a local SVG placeholder. A Cataas outage never blocks a check-in or breaks a live board.
+- **Caching & resilience.** Rendered images are cached on disk and served with `Cache-Control: immutable`. Outbound requests have timeouts (3.5 s metadata / 6 s image). The server tries up to two pinned cats, then the primary tag (one retry on 5xx/network errors; 4xx skips straight to the fallback tag), then the fallback tag, and after that draws a local SVG placeholder. A Cataas outage never blocks a check-in or breaks a live board.
 - **No GIF dependency.** `/cat/gif` is listed on the Cataas homepage but returned HTTP 500 during research (29 Dec 2026). Meowd uses static renders only.
 - **Preview tokens.** "Shuffle cat" calls `POST /api/previews`; the rendered cat is cached server-side and referenced by a short-lived, opaque `previewToken`. Submitting with that token reuses the exact cat the participant approved; if the caption or mood changed in the meantime, the server transparently resolves a fresh one.
 
@@ -85,8 +87,8 @@ Cataas is not a sticker on top of a form — it is the rendering engine for ever
 
 ```
  Participant (phone)  ──┐                        ┌──► Cataas API
-                        ├──►  Node 24 + TypeScript service  ──┤    /cat/{tag}/says/{text}?json=true
- Host / big screen   ──┘      • REST API + SSE            │    /cat/{tag}?json=true
+                        ├──►  Node 24 + TypeScript service  ──┤    /cat/{id}/says/{text}?json=true  (hand-picked cat)
+ Host / big screen   ──┘      • REST API + SSE            │    /cat/{tag}/says/{text}?json=true (allowlisted fallback)
                               • serves React build        │    (timeouts, retry, fallback tag)
                               • SQLite (node:sqlite)      └──► disk image cache  ──► /media/<hash>
                               • preview cache (memory)            (served immutable)
@@ -101,7 +103,7 @@ Cataas is not a sticker on top of a form — it is the rendering engine for ever
 | Data | SQLite via Node's built-in `node:sqlite` (WAL mode, file or `:memory:` in tests) |
 | Realtime | Server-Sent Events (`board-updated` carries a version; client refetches the board) + 2.5 s polling fallback |
 | Media | Rendered cat images cached on disk under content-hash filenames, served via `/media/:file` |
-| Tests | Vitest + Supertest (39 tests: Cataas client, media store, rate limiter, demo seeding, API integration, SSE) |
+| Tests | Vitest + Supertest (41 tests: Cataas client, media store, rate limiter, demo seeding, API integration, SSE) |
 | CI | GitHub Actions — typecheck, ESLint, tests, production build |
 | Hosting | Render free web service (single service: API + static build), `/healthz` health check |
 
@@ -110,7 +112,7 @@ Cataas is not a sticker on top of a form — it is the rendering engine for ever
 ```
 meowd/
 ├─ shared/                 # Used by both server and browser
-│  ├─ moods.ts             # Curated mood → Cataas tag allowlist (+ fallback tags, tints, emoji)
+│  ├─ moods.ts             # Curated mood catalogue: hand-picked Cataas cat IDs, allowlisted tag pools, fallback tags, tints, emoji
 │  ├─ prompts.ts           # Check-in / Retro / Session pulse / Custom templates
 │  ├─ schemas.ts           # Zod validation shared by API and client hints
 │  └─ types.ts             # Public API shapes
@@ -194,13 +196,13 @@ The `DEMO` board seeds in the background on boot (5 real Cataas check-ins, or SV
 ```bash
 npm run typecheck   # tsc --noEmit (strict, whole repo)
 npm run lint        # ESLint 10 flat config + typescript-eslint
-npm test            # Vitest: 39 tests across 5 files
+npm test            # Vitest: 41 tests across 5 files
 npm run build       # production client build
 ```
 
 What's covered:
 
-- **Cataas client** (`tests/cataas.test.ts`): caption encoding, empty captions, JSON metadata handling, primary-tag retry on 5xx, immediate fallback on 404, all-fail → `null`, untrusted metadata host rejection, non-image responses, unknown mood rejection.
+- **Cataas client** (`tests/cataas.test.ts`): caption encoding, empty captions, JSON metadata handling, pinned-cat-first selection, shuffle not repeating the last cat, next pinned cat on 4xx, fallback tag pools when pinned cats fail, primary-tag retry on 5xx, immediate fallback on 404, all-fail → `null`, untrusted metadata host rejection, non-image responses, unknown mood rejection.
 - **Media store** (`tests/media.test.ts`): content-addressed caching, path-traversal rejection, SVG placeholder escaping and caption wrapping.
 - **Rate limiter** (`tests/rateLimit.test.ts`): sliding window behaviour and recovery.
 - **Demo seeding** (`tests/demo.test.ts`): five ordered real-cat check-ins, placeholder fallback when Cataas is down, and idempotent re-seeding of the DEMO board.
@@ -239,7 +241,7 @@ This repository is deployed at **[meowd.onrender.com](https://meowd.onrender.com
 | Preview cache is in-memory | Tokens are disposable; fallback re-resolves | Redis (or signed tokens) when running >1 instance |
 | Captions are not moderated | Private/trusted workshop context; text is baked into the image only, never executed | Report/hide flow, optional profanity filter for public events |
 | No custom branding or prompts library | Four tested templates cover the first use case | Saved prompt library, organiser branding, custom mood packs |
-| Cataas has no SLA and a small pool for some tags | The product is built to degrade gracefully rather than pretend otherwise | Provider abstraction (swap/self-host Cataas), curated cat packs for premium moods |
+| Cataas has no SLA and a small, unevenly tagged library | Hand-picked 8-cat pools per mood give a reliable visual match; tag pools remain as fallback. The product degrades gracefully rather than pretending otherwise | Provider abstraction (swap/self-host Cataas), bigger curated cat packs for premium moods |
 
 ---
 
@@ -260,7 +262,7 @@ This product was built for the Purrfect Pitch exercise with an AI coding agent (
 1. **Research first:** probed the live Cataas API (tag counts, JSON shapes, `/cat/gif` returning 500, unknown tags returning 404, unsafe open tag vocabulary) before choosing the concept and constraints.
 2. **Plan & spec:** wrote the product spec, mood allowlist, architecture and rollout plan before implementation started.
 3. **Constrain the agent:** explicit requirements (no free-form tags, stable cat ids, cache, timeout/fallback, tests) and review of the generated code.
-4. **Validate, don't trust:** strict TypeScript, ESLint, 39 automated tests, a real SSE integration test, an end-to-end headless-Chrome run of the full host/participant flow, and screenshots reviewed for layout on desktop and mobile.
+4. **Validate, don't trust:** strict TypeScript, ESLint, 41 automated tests, a real SSE integration test, an end-to-end headless-Chrome run of the full host/participant flow, and screenshots reviewed for layout on desktop and mobile.
 
 ---
 

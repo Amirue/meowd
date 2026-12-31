@@ -128,13 +128,13 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
 ### 6.2 Check-in flow & Cataas integration
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-8 | Mood catalogue: 8 fixed moods, each mapped server-side to an allowlisted Cataas tag + fallback tag (Happy→`happy`/`cute`, Excited→`excited`/`silly`, Curious→`curious`/`thinking`, Chill→`chill`/`relaxed`, Sleepy→`sleepy`/`tired`, Confused→`confused`/`derp`, Grumpy→`grumpy`/`angry`, Overwhelmed→`screaming`/`shocked`) | Must |
-| FR-9 | Clients never send tags; mood id validated by enum; `/api/tags` never exposed | Must |
-| FR-10 | Rendering uses `GET /cat/{tag}[/says/{text}]?json=true&width=640&height=640&fit=cover&position=center` (+ `font`, `fontSize`, `fontColor`, `fontBackground` when a caption exists); returns `id` + rendered `url` | Must |
+| FR-8 | Mood catalogue: 8 fixed moods, each mapped server-side to 8 hand-picked Cataas cat IDs (tried first, shuffled) and an allowlisted tag pool + fallback tag (Happy: 8 cats, `happy`→`cute`; Excited: `excited`→`silly`; Curious: `curious`→`thinking`; Chill: `chill`→`relaxed`; Sleepy: `sleepy`→`tired`; Confused: `confused`→`derp`; Grumpy: `grumpy`→`angry`; Overwhelmed: `screaming`→`shocked`) | Must |
+| FR-9 | Clients never send tags or cat ids; mood id validated by enum; `/api/tags` never exposed | Must |
+| FR-10 | Rendering uses `GET /cat/{id or tag}[/says/{text}]?json=true&width=640&height=640&fit=cover&position=center` (+ `font`, `fontSize`, `fontColor`, `fontBackground` when a caption exists); returns `id` + rendered `url`. Hand-picked cat IDs are requested first; tags only as fallback | Must |
 | FR-11 | Rendered images are downloaded once, stored under a content-hash filename (`/media/<sha1>.<ext>`), served with immutable cache headers | Must |
 | FR-12 | Preview endpoint returns `{ previewToken, moodId, caption, catId, imageUrl, fallback }`; tokens are opaque, in-memory, capped at 500 | Must |
 | FR-13 | Submit reuses the previewed cat only if `previewToken` exists and matches mood + caption; otherwise resolves a fresh cat | Must |
-| FR-14 | Resilience: 3.5 s metadata timeout, 6 s image timeout; primary tag retried once only on 5xx/429/network errors; 4xx goes straight to fallback tag; final fallback is a locally generated SVG illustration | Must |
+| FR-14 | Resilience: 3.5 s metadata timeout, 6 s image timeout; up to 2 hand-picked cats tried first, then the primary tag retried once only on 5xx/429/network errors; 4xx goes straight to the next fallback; final fallback is a locally generated SVG illustration | Must |
 | FR-15 | Response validation: metadata must contain `id` + `url` on the configured Cataas host; image content-type must be `image/*`; body ≤ 8 MB | Must |
 | FR-16 | Caption: optional, ≤ 60 chars, single line, whitespace collapsed; name: 1–24 chars; token: 8–64 chars `[A-Za-z0-9_-]` | Must |
 | FR-17 | Upsert semantics: `(board, client_token, round)` unique; edits preserve public id + `created_at` | Must |
@@ -176,7 +176,7 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
 | **Accessibility** | Keyboard operable, semantic landmarks/labels, visible focus, alt text with mood + caption, `aria-pressed`, `aria-live` for errors/preview, reduced-motion support | Implemented across landing, join, board, host; colour contrast reviewed |
 | **Compatibility** | Current Chrome, Safari, Firefox, Edge; iOS/Android phones; desktop projector view | Modern ES2023, CSS logical/responsive layout, tested in headless Chrome at 1440×1000 and 390×844; no browser-only APIs without fallback (EventSource → polling, localStorage wrapped) |
 | **Observability** | Health check + structured JSON logs for key events | `/healthz`; logs for board created, new round, status change, check-in saved, Cataas failures, unhandled errors |
-| **Maintainability** | Strict TS, lint, tests, docs, small modules | `tsc --noEmit` strict, ESLint 10 + typescript-eslint, 39 Vitest tests, README + PRD + architecture + ADRs |
+| **Maintainability** | Strict TS, lint, tests, docs, small modules | `tsc --noEmit` strict, ESLint 10 + typescript-eslint, 41 Vitest tests, README + PRD + architecture + ADRs |
 | **Deployability** | One command locally; one service on a free host; zero API keys | `npm install && npm run dev`; `npm run build && npm start`; `render.yaml` |
 | **Data lifecycle** | Rooms are ephemeral by design | 24 h TTL; lazy + hourly purge; DEMO reseeded on boot |
 
@@ -220,7 +220,7 @@ Because the MVP is pre-launch, the deck shows a **validation plan** rather than 
 ## 10. Release scope & roadmap
 
 ### Shipped (MVP · 29–30 Dec 2026)
-Landing, create board (4 templates + custom prompt), host console (live wall, QR/join link, new prompt + round archiving, close/reopen), participant flow (name, 8 moods, optional caption, live preview, shuffle, send, edit, success), SSE + polling, room pulse, pre-seeded DEMO board, resilience/placeholder, rate limits, security headers, 39 tests, CI, Render deployment, README/architecture/demo-script/PRD, 12-slide pitch deck.
+Landing, create board (4 templates + custom prompt), host console (live wall, QR/join link, new prompt + round archiving, close/reopen), participant flow (name, 8 moods, optional caption, live preview, shuffle, send, edit, success), SSE + polling, room pulse, pre-seeded DEMO board, resilience/placeholder, rate limits, security headers, 41 tests, CI, Render deployment, README/architecture/demo-script/PRD, 12-slide pitch deck.
 
 ### Next
 | Horizon | Items |
@@ -236,13 +236,13 @@ Landing, create board (4 templates + custom prompt), host console (live wall, QR
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | Cataas slow/down during a live session | High | High | Cache rendered images; preview tokens; timeouts + retry + fallback tag + SVG placeholder; demo board pre-seeded; backup demo video before interviews |
-| Cataas content is unsafe/unpredictable (NSFW tags, awkward crops) | Medium | High | Mood allowlist only; `/api/tags` never exposed; vetted fallback tags; captions limited to 60 chars; no GIF dependency (`/cat/gif` 500) |
+| Cataas content is unsafe/unpredictable (NSFW tags, awkward crops) | Medium | High | Mood allowlist only; `/api/tags` never exposed; hand-picked cats per mood + vetted fallback tags; captions limited to 60 chars; no GIF dependency (`/cat/gif` 500) |
 | Render free instance cold start | High | Medium | `/healthz` + README guidance to add a 5-min uptime ping; warm link before demo; backup video |
 | Ephemeral disk / SQLite loss on restart | Medium | Low | Boards ephemeral by design (24 h); DEMO reseeds on boot; documented path to Postgres + object storage |
 | Rate limit false positive for a room behind one NAT | Medium | Medium | Generous preview limit (150 / 10 min) + 429 with clear message |
 | Host key tied to one browser | Low | Medium | Explicit "Host controls need your key" state + link to public wall; documented; accounts/workspaces are the next step |
 | Scope creep in a 2-day build | Medium | Medium | Non-goals list enforced; features frozen; roadmap holds extras |
-| AI-generated code quality | Medium | High | Written plan + constraints; strict TS + ESLint; 39 tests incl. real SSE test; headless-Chrome E2E; live verification; author owns review |
+| AI-generated code quality | Medium | High | Written plan + constraints; strict TS + ESLint; 41 tests incl. real SSE test; headless-Chrome E2E; live verification; author owns review |
 
 ---
 
