@@ -129,12 +129,12 @@ meowd/
 │  ├─ lib/                 # api.ts, useBoard.ts (SSE + polling), storage.ts
 │  └─ styles.css
 ├─ tests/                  # Vitest suites
-├─ docs/                   # architecture.md, demo-script.md, screenshots/
+├─ docs/                   # PRD.md, architecture.md, demo-script.md, screenshots/
 ├─ render.yaml             # Render blueprint
 └─ .github/workflows/ci.yml
 ```
 
-Deeper detail — data model, request flows, failure modes, security, scale path — is in [`docs/architecture.md`](docs/architecture.md).
+Product requirements, personas, acceptance criteria and the validation plan live in [`docs/PRD.md`](docs/PRD.md). Deeper detail — data model, request flows, failure modes, security, scale path — is in [`docs/architecture.md`](docs/architecture.md).
 
 ### API
 
@@ -243,9 +243,11 @@ This repository is deployed at **[meowd.onrender.com](https://meowd.onrender.com
 
 ---
 
+- **Validation:** the PRD and deck include an explicit validation plan (time-to-first-cat < 30 s, ≥ 80% unassisted completion, 4/5 would use again) and the change triggers tied to each metric. No pilot numbers are claimed until a real pilot runs.
+
 ## Roadmap
 
-- **Next 30 days:** persistent workspaces, before/after pulse view (opening vs closing check-in), facilitator templates, anonymised mode for sensitive research, CSV/PDF export of the wall.
+- **Next 30 days:** persistent workspaces, before/after pulse view (opening vs closing check-in), facilitator templates, anonymised mode for sensitive research, CSV/PDF export of the wall, pre-warmed/self-hosted cat rendering pool.
 - **60 days:** Slack / Teams / Miro embeds; shareable recap cards; custom mood packs; AI-generated session recap from captions with a human-in-the-loop review (the LLM summarises what participants wrote; it never invents insight).
 - **90 days:** team analytics over time (engagement, mood shift), SSO, PDPA-aligned retention/DPA documentation, pilot with a UX consultancy or training provider.
 
