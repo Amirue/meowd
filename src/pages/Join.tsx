@@ -3,8 +3,9 @@ import { Link, useParams } from 'react-router-dom';
 import type { CSSProperties, FormEvent } from 'react';
 import { MOODS, getMood } from '../../shared/moods.ts';
 import type { MoodId } from '../../shared/moods.ts';
+import { isBeforeAfter, roundLabel } from '../../shared/prompts.ts';
 import { CAPTION_MAX, NAME_MAX } from '../../shared/schemas.ts';
-import type { PreviewResponse, PublicBoard } from '../../shared/types.ts';
+import type { PreviewResponse } from '../../shared/types.ts';
 import { api, ApiError } from '../lib/api.ts';
 import {
   getOrCreateClientToken,
@@ -13,7 +14,8 @@ import {
   rememberName,
   saveStoredCheckin,
 } from '../lib/storage.ts';
-import type { StoredCheckin } from '../lib/storage.ts';
+import type { StoredCheckin, StoredPreviousCheckin } from '../lib/storage.ts';
+import { useBoard } from '../lib/useBoard.ts';
 import { PageCard, SiteFooter, TopBar } from '../components/Chrome.tsx';
 import { CatCard } from '../components/CatCard.tsx';
 
@@ -25,10 +27,16 @@ export default function Join() {
   const params = useParams();
   const code = (params.code ?? '').trim().toUpperCase();
 
-  const [board, setBoard] = useState<PublicBoard | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // Live board: when the host starts the after round, phones that are still
+  // open switch to the new prompt without a manual refresh.
+  const {
+    board,
+    setBoard,
+    loading,
+    notFound,
+    error: loadError,
+    refresh: reloadBoard,
+  } = useBoard(code);
 
   const [token] = useState(() => getOrCreateClientToken(code));
   const [stored, setStored] = useState<StoredCheckin | null>(() => getStoredCheckin(code));
@@ -44,28 +52,6 @@ export default function Join() {
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState(false);
   const previewSeq = useRef(0);
-
-  const loadBoard = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    setNotFound(false);
-    try {
-      const next = await api.getBoard(code);
-      setBoard(next);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404) {
-        setNotFound(true);
-      } else {
-        setLoadError(err instanceof Error ? err.message : 'Could not load this board.');
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, [code]);
-
-  useEffect(() => {
-    void loadBoard();
-  }, [loadBoard]);
 
   useEffect(
     () => () => {
@@ -184,6 +170,13 @@ export default function Join() {
         previewToken: chosen.previewToken,
       });
 
+      const previous: StoredPreviousCheckin | undefined = result.previous
+        ? {
+            moodId: result.previous.moodId,
+            caption: result.previous.caption,
+            imageUrl: result.previous.imageUrl,
+          }
+        : undefined;
       const next: StoredCheckin = {
         round: result.board.round,
         participantId: result.participant.id,
@@ -191,6 +184,7 @@ export default function Join() {
         moodId: result.participant.moodId,
         caption: result.participant.caption,
         imageUrl: result.participant.imageUrl,
+        ...(previous ? { previous } : {}),
       };
       saveStoredCheckin(code, next);
       rememberName(cleanName);
@@ -210,7 +204,7 @@ export default function Join() {
     }
   }
 
-  if (loading) {
+  if (loading && code) {
     return (
       <div className="site join-page">
         <TopBar>
@@ -228,7 +222,7 @@ export default function Join() {
     );
   }
 
-  if (notFound) {
+  if (notFound || !code) {
     return (
       <div className="site join-page">
         <TopBar>
@@ -255,7 +249,7 @@ export default function Join() {
         </TopBar>
         <PageCard emoji="😿" title="Couldn’t load this board">
           <p className="message-body">{loadError ?? 'Something went wrong on the way to the cats.'}</p>
-          <button type="button" className="btn btn-ink" onClick={() => void loadBoard()}>
+          <button type="button" className="btn btn-ink" onClick={() => void reloadBoard()}>
             Try again
           </button>
         </PageCard>
@@ -264,6 +258,9 @@ export default function Join() {
   }
 
   if (currentSaved && !editing) {
+    const previous = currentSaved.previous;
+    const previousMood = previous ? getMood(previous.moodId) : undefined;
+    const afterMood = getMood(currentSaved.moodId);
     return (
       <div className="site join-page">
         <TopBar>
@@ -275,24 +272,70 @@ export default function Join() {
               You’re on the wall, <span className="hl-coral">{currentSaved.name}</span>.
             </h1>
             <p className="join-sub">
-              Look at the host’s screen. Your cat is on it now, with your caption printed on top.
+              {previous
+                ? 'Same person, two moments. Your after cat is on the wall now.'
+                : 'Look at the host’s screen. Your cat is on it now, with your caption printed on top.'}
             </p>
           </header>
 
-          <div className="success-cat">
-            <CatCard
-              animate={false}
-              participant={{
-                id: currentSaved.participantId,
-                name: currentSaved.name,
-                moodId: currentSaved.moodId,
-                caption: currentSaved.caption,
-                imageUrl: currentSaved.imageUrl,
-                createdAt: 0,
-                updatedAt: 0,
-              }}
-            />
-          </div>
+          {previous ? (
+            <>
+              <div className="success-shift" aria-label="Your cat before and after">
+                <figure className="success-shift-side">
+                  <div className="success-shift-media">
+                    <img
+                      src={previous.imageUrl}
+                      alt={`You before: ${previousMood?.label ?? 'Mood'}${previous.caption ? `, ${previous.caption}` : ''}`}
+                      width={640}
+                      height={640}
+                    />
+                  </div>
+                  <figcaption>
+                    <span className="success-shift-tag">Before</span>
+                    <span aria-hidden="true">{previousMood?.emoji}</span>{' '}
+                    {previousMood?.label ?? 'Mood'}
+                  </figcaption>
+                </figure>
+                <span className="success-shift-arrow" aria-hidden="true">
+                  →
+                </span>
+                <figure className="success-shift-side">
+                  <div className="success-shift-media">
+                    <img
+                      src={currentSaved.imageUrl}
+                      alt={`You after: ${afterMood?.label ?? 'Mood'}${currentSaved.caption ? `, ${currentSaved.caption}` : ''}`}
+                      width={640}
+                      height={640}
+                    />
+                  </div>
+                  <figcaption>
+                    <span className="success-shift-tag">After</span>
+                    <span aria-hidden="true">{afterMood?.emoji}</span> {afterMood?.label ?? 'Mood'}
+                  </figcaption>
+                </figure>
+              </div>
+              <p className="success-shift-note">
+                {previous.moodId === currentSaved.moodId
+                  ? `Still ${afterMood?.label ?? 'the same mood'}, with a fresh cat.`
+                  : `You moved from ${previousMood?.label ?? 'before'} to ${afterMood?.label ?? 'after'}.`}
+              </p>
+            </>
+          ) : (
+            <div className="success-cat">
+              <CatCard
+                animate={false}
+                participant={{
+                  id: currentSaved.participantId,
+                  name: currentSaved.name,
+                  moodId: currentSaved.moodId,
+                  caption: currentSaved.caption,
+                  imageUrl: currentSaved.imageUrl,
+                  createdAt: 0,
+                  updatedAt: 0,
+                }}
+              />
+            </div>
+          )}
 
           <div className="success-actions">
             <a
@@ -351,6 +394,12 @@ export default function Join() {
   }
 
   const captionChanged = Boolean(preview && normalizeCaption(caption) !== preview.caption);
+  const role = isBeforeAfter(board.template) ? roundLabel(board.template, board.round) : null;
+  const previousCheckin: StoredPreviousCheckin | null =
+    stored && stored.round < board.round
+      ? { moodId: stored.moodId, caption: stored.caption, imageUrl: stored.imageUrl }
+      : currentSaved?.previous ?? null;
+  const previousMood = previousCheckin ? getMood(previousCheckin.moodId) : undefined;
 
   return (
     <div className="site join-page">
@@ -360,6 +409,11 @@ export default function Join() {
 
       <main className="join-main">
         <header className="join-head">
+          {role && (
+            <p className={`join-round-tag${role === 'Before' ? ' is-before' : ' is-after'}`}>
+              {role} check-in
+            </p>
+          )}
           <h1 className="join-prompt-title">{board.prompt}</h1>
           <p className="join-prompt-sub">
             {board.participantCount === 0
@@ -367,6 +421,20 @@ export default function Join() {
               : `${board.participantCount} ${board.participantCount === 1 ? 'cat is' : 'cats are'} already on the wall.`}
           </p>
         </header>
+
+        {previousCheckin && (
+          <div className="join-return">
+            <img src={previousCheckin.imageUrl} alt="" width={108} height={108} />
+            <p>
+              You checked in before as{' '}
+              <strong>
+                <span aria-hidden="true">{previousMood?.emoji} </span>
+                {previousMood?.label ?? 'your mood'}
+              </strong>
+              . Pick how you feel now and send your new cat.
+            </p>
+          </div>
+        )}
 
         <form className="join-form" onSubmit={(event) => void handleSubmit(event)} noValidate>
           <div className="field-group">

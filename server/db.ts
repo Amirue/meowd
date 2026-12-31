@@ -1,7 +1,13 @@
 import { timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { MOODS } from '../shared/moods.ts';
-import type { BoardStatus, PublicBoard, PublicParticipant } from '../shared/types.ts';
+import type {
+  BoardComparison,
+  BoardStatus,
+  CompareEntry,
+  PublicBoard,
+  PublicParticipant,
+} from '../shared/types.ts';
 
 export interface BoardRow {
   code: string;
@@ -110,6 +116,21 @@ export class Store {
 
       CREATE INDEX IF NOT EXISTS idx_participants_board_round
         ON participants (board_id, round);
+
+      CREATE TABLE IF NOT EXISTS rounds (
+        board_id TEXT NOT NULL REFERENCES boards(code) ON DELETE CASCADE,
+        round INTEGER NOT NULL,
+        prompt TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (board_id, round)
+      );
+    `);
+
+    // Boards created before the rounds table existed only have their current
+    // prompt; record it so every later round has its own prompt history.
+    this.db.exec(`
+      INSERT OR IGNORE INTO rounds (board_id, round, prompt, created_at)
+      SELECT code, round, prompt, created_at FROM boards;
     `);
   }
 
@@ -118,19 +139,29 @@ export class Store {
   }
 
   createBoard(record: CreateBoardRecord): void {
-    this.db
-      .prepare(
-        `INSERT INTO boards (code, host_key, prompt, template, round, status, version, created_at, expires_at)
-         VALUES (?, ?, ?, ?, 1, 'open', 1, ?, ?)`,
-      )
-      .run(
-        record.code,
-        record.hostKey,
-        record.prompt,
-        record.template,
-        record.now,
-        record.now + record.ttlMs,
-      );
+    this.db.exec('BEGIN');
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO boards (code, host_key, prompt, template, round, status, version, created_at, expires_at)
+           VALUES (?, ?, ?, ?, 1, 'open', 1, ?, ?)`,
+        )
+        .run(
+          record.code,
+          record.hostKey,
+          record.prompt,
+          record.template,
+          record.now,
+          record.now + record.ttlMs,
+        );
+      this.db
+        .prepare('INSERT INTO rounds (board_id, round, prompt, created_at) VALUES (?, 1, ?, ?)')
+        .run(record.code, record.prompt, record.now);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   /** True when the code exists at all — including expired rows not yet purged. */
@@ -172,13 +203,30 @@ export class Store {
   nextRound(code: string, prompt: string, now: number): PublicBoard | undefined {
     const row = this.boardRow(code, now);
     if (!row) return undefined;
-    this.db
-      .prepare(
-        `UPDATE boards
-         SET round = round + 1, prompt = ?, status = 'open', version = version + 1
-         WHERE code = ?`,
-      )
-      .run(prompt, code);
+    const next = row.round + 1;
+    this.db.exec('BEGIN');
+    try {
+      this.db
+        .prepare(
+          `UPDATE boards
+           SET round = ?, prompt = ?, status = 'open', version = version + 1
+           WHERE code = ?`,
+        )
+        .run(next, prompt, code);
+      this.db
+        .prepare(
+          `INSERT INTO rounds (board_id, round, prompt, created_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT (board_id, round) DO UPDATE SET
+             prompt = excluded.prompt,
+             created_at = excluded.created_at`,
+        )
+        .run(code, next, prompt, now);
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
     return this.getBoard(code, now);
   }
 
@@ -239,7 +287,144 @@ export class Store {
 
   deleteBoard(code: string): void {
     this.db.prepare('DELETE FROM participants WHERE board_id = ?').run(code);
+    this.db.prepare('DELETE FROM rounds WHERE board_id = ?').run(code);
     this.db.prepare('DELETE FROM boards WHERE code = ?').run(code);
+  }
+
+  /** The same browser’s most recent check-in from a round before `beforeRound`. */
+  getPreviousParticipant(
+    boardId: string,
+    clientToken: string,
+    beforeRound: number,
+  ): PublicParticipant | null {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM participants
+         WHERE board_id = ? AND client_token = ? AND round < ?
+         ORDER BY round DESC LIMIT 1`,
+      )
+      .get(boardId, clientToken, beforeRound) as unknown as ParticipantRow | undefined;
+    return row ? toPublicParticipant(row) : null;
+  }
+
+  private roundPrompt(board: BoardRow, round: number): string {
+    const row = this.db
+      .prepare('SELECT prompt FROM rounds WHERE board_id = ? AND round = ?')
+      .get(board.code, round) as unknown as { prompt: string } | undefined;
+    if (row) return row.prompt;
+    return round === board.round ? board.prompt : `Round ${round}`;
+  }
+
+  /**
+   * Host-only before/after view. Rounds are paired by the browser-held client
+   * token (never returned), so the same phone joins its own before and after
+   * cats. A participant who was only in one round is listed on their own.
+   */
+  getComparison(
+    code: string,
+    beforeRound: number,
+    afterRound: number,
+    now: number,
+  ): BoardComparison | undefined {
+    const board = this.boardRow(code, now);
+    if (!board) return undefined;
+
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM participants
+         WHERE board_id = ? AND round IN (?, ?)
+         ORDER BY created_at ASC, rowid ASC`,
+      )
+      .all(code, beforeRound, afterRound) as unknown as ParticipantRow[];
+
+    interface Pair {
+      before?: ParticipantRow;
+      after?: ParticipantRow;
+    }
+    const byToken = new Map<string, Pair>();
+    const beforeCounts = new Map<string, number>();
+    const afterCounts = new Map<string, number>();
+    let beforeTotal = 0;
+    let afterTotal = 0;
+
+    for (const row of rows) {
+      let pair = byToken.get(row.client_token);
+      if (!pair) {
+        pair = {};
+        byToken.set(row.client_token, pair);
+      }
+      if (row.round === beforeRound) {
+        pair.before = row;
+        beforeTotal += 1;
+        beforeCounts.set(row.mood_id, (beforeCounts.get(row.mood_id) ?? 0) + 1);
+      } else if (row.round === afterRound) {
+        pair.after = row;
+        afterTotal += 1;
+        afterCounts.set(row.mood_id, (afterCounts.get(row.mood_id) ?? 0) + 1);
+      }
+    }
+
+    const matched: CompareEntry[] = [];
+    const onlyBefore: CompareEntry[] = [];
+    const onlyAfter: CompareEntry[] = [];
+    let shifted = 0;
+
+    for (const pair of byToken.values()) {
+      if (pair.before && pair.after) {
+        if (pair.before.mood_id !== pair.after.mood_id) shifted += 1;
+        matched.push({
+          key: `${pair.before.public_id}-${pair.after.public_id}`,
+          name: pair.after.name,
+          before: toPublicParticipant(pair.before),
+          after: toPublicParticipant(pair.after),
+          nameChanged: pair.before.name !== pair.after.name,
+        });
+      } else if (pair.before) {
+        onlyBefore.push({
+          key: pair.before.public_id,
+          name: pair.before.name,
+          before: toPublicParticipant(pair.before),
+          after: null,
+          nameChanged: false,
+        });
+      } else if (pair.after) {
+        onlyAfter.push({
+          key: pair.after.public_id,
+          name: pair.after.name,
+          before: null,
+          after: toPublicParticipant(pair.after),
+          nameChanged: false,
+        });
+      }
+    }
+
+    return {
+      code,
+      template: board.template,
+      before: {
+        round: beforeRound,
+        prompt: this.roundPrompt(board, beforeRound),
+        count: beforeTotal,
+      },
+      after: {
+        round: afterRound,
+        prompt: this.roundPrompt(board, afterRound),
+        count: afterTotal,
+      },
+      summary: {
+        matched: matched.length,
+        shifted,
+        stayed: matched.length - shifted,
+        onlyBefore: onlyBefore.length,
+        onlyAfter: onlyAfter.length,
+      },
+      pulse: MOODS.map((mood) => ({
+        id: mood.id,
+        before: beforeCounts.get(mood.id) ?? 0,
+        after: afterCounts.get(mood.id) ?? 0,
+      })),
+      entries: [...matched, ...onlyBefore, ...onlyAfter],
+    };
   }
 
   purgeExpired(now: number): number {

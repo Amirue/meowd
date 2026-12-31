@@ -4,6 +4,8 @@
 
 Meowd is a live, cat-powered check-in board for workshops, user interviews and retrospectives. The facilitator opens a board and shares a link or QR code; participants pick the cat that matches how they feel, add a short caption, and watch themselves appear on the shared wall in real time — every cat generated and captioned by the [Cataas](https://cataas.com) API.
 
+For training days and workshops, the **Before → After** flow runs an opening and a closing check-in on the same board, then pairs each person’s two cats side by side so the facilitator can see how the same room moved.
+
 Built by **Muhammad Amiruddin Bin Zulkifli** for the Netizen eXperience *Purrfect Pitch*.
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
@@ -19,6 +21,10 @@ Built by **Muhammad Amiruddin Bin Zulkifli** for the Netizen eXperience *Purrfec
 | Mood-chip filter on the wall | Cat spotlight |
 | --- | --- |
 | ![Filtering the wall to one mood](docs/screenshots/host-filter.png) | ![Spotlight on one cat](docs/screenshots/host-spotlight.png) |
+
+| Before → After comparison (host) | Same person, before and after (phone) |
+| --- | --- |
+| ![Host comparing the same people's before and after cats](docs/screenshots/host-compare.png) | ![A participant seeing their before and after cats](docs/screenshots/join-shift-mobile.png) |
 
 ---
 
@@ -39,10 +45,11 @@ The first five minutes of a workshop, user interview or retrospective are the mo
 **What's in the MVP**
 
 - Landing page with a live demo wall and "join with a code".
-- Create a board from four prompt templates: Check-in, Retro, Session pulse, Custom.
+- Create a board from five prompt templates: Check-in, Retro, Session pulse, Custom, **Before → After**.
 - Host console: big-screen wall, QR + join link with copy button, **mood-chip filter** (click a pulse chip to spotlight that mood; hover to preview), **cat spotlight** (click any card for a large view; ← → browse matching cats, Esc closes), **Just in** badge + arrival toast for live check-ins, **Present mode** (the Present button or `F` hides the chrome for a projector; `Esc` exits), **New prompt** with prompt idea chips (starts a fresh round, archives earlier cats), **Close / Reopen board**, and a full-width scan-to-join splash while the wall is empty.
-- Participant flow: name → mood (8 options) → optional caption → live Cataas preview → shuffle → send → success screen with **Edit my cat**.
-- Live updates over Server-Sent Events with automatic polling fallback.
+- **Before → After** (one board, two rounds): pick the Before → After template, run the opening check-in, then **Start after check-in** with the same QR code and link. Phones still open on the success screen switch to the after prompt on their own, prefilled from that person’s first answer. The host’s **Compare before → after** view pairs each person’s opening and closing cat side by side, labels the mood shift (or “stayed”), shows a before/after room pulse, and lists who answered only before or only after. Any board with two rounds gets **Compare rounds** too.
+- Participant flow: name → mood (8 options) → optional caption → live Cataas preview → shuffle → send → success screen with **Edit my cat**. In a later round the success screen shows that person’s before and after cats together.
+- Live updates over Server-Sent Events with automatic polling fallback — on the wall and on the participant’s phone, so a new round reaches open tabs.
 - Pre-seeded `DEMO` board (five check-ins) that is recreated on every boot, so the wall is never empty when someone opens `/board/DEMO`.
 - Graceful degradation when Cataas is slow or down: hand-picked cats per mood, timeouts, one retry, a tested fallback tag per mood, server-side image cache, and a hand-drawn SVG placeholder as the last resort.
 
@@ -107,7 +114,7 @@ Cataas is not a sticker on top of a form — it is the rendering engine for ever
 | Data | SQLite via Node's built-in `node:sqlite` (WAL mode, file or `:memory:` in tests) |
 | Realtime | Server-Sent Events (`board-updated` carries a version; client refetches the board) + 2.5 s polling fallback |
 | Media | Rendered cat images cached on disk under content-hash filenames, served via `/media/:file` |
-| Tests | Vitest + Supertest (41 tests: Cataas client, media store, rate limiter, demo seeding, API integration, SSE) |
+| Tests | Vitest + Supertest (45 tests: Cataas client, media store, rate limiter, demo seeding, API integration incl. before/after pairing, SSE) |
 | CI | GitHub Actions — typecheck, ESLint, tests, production build |
 | Hosting | Render free web service (single service: API + static build), `/healthz` health check |
 
@@ -117,7 +124,7 @@ Cataas is not a sticker on top of a form — it is the rendering engine for ever
 meowd/
 ├─ shared/                 # Used by both server and browser
 │  ├─ moods.ts             # Curated mood catalogue: hand-picked Cataas cat IDs, allowlisted tag pools, fallback tags, tints, emoji
-│  ├─ prompts.ts           # Check-in / Retro / Session pulse / Custom templates
+│  ├─ prompts.ts           # Check-in / Retro / Session pulse / Custom / Before → After templates
 │  ├─ schemas.ts           # Zod validation shared by API and client hints
 │  └─ types.ts             # Public API shapes
 ├─ server/
@@ -131,7 +138,7 @@ meowd/
 │  └─ rateLimit.ts         # In-memory sliding-window limiter
 ├─ src/
 │  ├─ pages/               # Landing, CreateBoard, Join, Board, Host, NotFound
-│  ├─ components/          # BoardView, CatCard, Pulse, QrCode, CopyButton, Chrome, Logo
+│  ├─ components/          # BoardView, CompareView, CatCard, Pulse, QrCode, CopyButton, Chrome, Logo
 │  ├─ lib/                 # api.ts, useBoard.ts (SSE + polling), storage.ts
 │  └─ styles.css
 ├─ tests/                  # Vitest suites
@@ -150,14 +157,15 @@ Product requirements, personas, acceptance criteria and the validation plan live
 | `POST` | `/api/boards` | Create a board `{ prompt, template }` → `{ code, hostKey, board }` |
 | `GET` | `/api/boards/:code` | Public board state (current round's check-ins + mood counts) |
 | `GET` | `/api/boards/:code/host` | Same, requires `x-host-key` (unlocks host console) |
-| `POST` | `/api/boards/:code/round` | Host only: `{ prompt }` → new round, fresh wall, earlier rounds archived |
+| `POST` | `/api/boards/:code/round` | Host only: `{ prompt }` → new round, fresh wall, earlier rounds and their prompts archived |
 | `POST` | `/api/boards/:code/status` | Host only: `{ status: "open" \| "closed" }` |
+| `GET` | `/api/boards/:code/compare` | Host only: before/after comparison (`?before=&after=`, defaults to round 1 vs the current round). Pairs each person’s two rounds by browser token, never returns the token |
 | `GET` | `/api/boards/:code/events` | SSE stream: `hello` then `board-updated` events |
 | `POST` | `/api/previews` | `{ moodId, caption }` → `{ previewToken, imageUrl, ... }` (rate-limited) |
-| `POST` | `/api/boards/:code/participants` | `{ token, name, moodId, caption, previewToken? }` → upsert check-in |
+| `POST` | `/api/boards/:code/participants` | `{ token, name, moodId, caption, previewToken? }` → upsert check-in; the response also includes `previous`, that browser’s check-in from the most recent earlier round |
 | `GET` | `/media/:file` | Cached rendered cat / placeholder image (immutable cache headers) |
 
-**Privacy & safety notes:** the client-held `token` is never returned on public endpoints (only a separate random public participant id is); host actions require the per-board `hostKey`; all text is trimmed, control-character checked and length-limited (name ≤ 24, caption ≤ 60, prompt ≤ 100); previews are rate-limited per IP (150 / 10 min by default — enough for a room of ~50 sharing one venue Wi-Fi IP); no cookies, no accounts, no third-party scripts. Boards expire after 24 hours.
+**Privacy & safety notes:** the client-held `token` is never returned on public endpoints (only a separate random public participant id is); before/after pairs are matched by that token on the server, and the comparison endpoint requires the host key. Host actions require the per-board `hostKey`; all text is trimmed, control-character checked and length-limited (name ≤ 24, caption ≤ 60, prompt ≤ 100); previews are rate-limited per IP (150 / 10 min by default — enough for a room of ~50 sharing one venue Wi-Fi IP); no cookies, no accounts, no third-party scripts. Boards expire after 24 hours.
 
 The one deliberate omission: **host authorisation for the host console is a per-board key stored in the browser**, not a user account. That keeps the MVP account-free; team workspaces + SSO are the natural next step.
 
@@ -200,7 +208,7 @@ The `DEMO` board seeds in the background on boot (5 real Cataas check-ins, or SV
 ```bash
 npm run typecheck   # tsc --noEmit (strict, whole repo)
 npm run lint        # ESLint 10 flat config + typescript-eslint
-npm test            # Vitest: 41 tests across 5 files
+npm test            # Vitest: 45 tests across 5 files
 npm run build       # production client build
 ```
 
@@ -210,9 +218,9 @@ What's covered:
 - **Media store** (`tests/media.test.ts`): content-addressed caching, path-traversal rejection, SVG placeholder escaping and caption wrapping.
 - **Rate limiter** (`tests/rateLimit.test.ts`): sliding window behaviour and recovery.
 - **Demo seeding** (`tests/demo.test.ts`): five ordered real-cat check-ins, placeholder fallback when Cataas is down, and idempotent re-seeding of the DEMO board.
-- **API integration** (`tests/app.test.ts`): board creation/validation/expiry, preview → submit reuse of preview token, caption-change re-resolution, editing with a stable public id, token privacy, mood counts, host auth, close/reopen, new-round archiving, Cataas-down placeholder submissions, rate limiting, malformed JSON — and a real **SSE** test that opens the event stream, submits a check-in, and asserts the `board-updated` frame arrives.
+- **API integration** (`tests/app.test.ts`): board creation/validation/expiry, preview → submit reuse of preview token, caption-change re-resolution, editing with a stable public id, token privacy, mood counts, host auth, close/reopen, new-round archiving, Cataas-down placeholder submissions, rate limiting, malformed JSON; **before/after comparison** (pairing the same browser across rounds, mood shift and stay counts, one-sided lists, name changes, host-key requirement, round validation, prompt history per round, `previous` in the submit response, no token leakage); and a real **SSE** test that opens the event stream, submits a check-in, and asserts the `board-updated` frame arrives.
 
-The UI flows (create → join on a mobile viewport → shuffle → submit → host live update → new round → close → reopen → round 2 check-in) were also exercised end-to-end in headless Chrome against a production build; screenshots in `docs/screenshots/` come from that run.
+The UI flows (create → join on a mobile viewport → shuffle → submit → host live update → new round → close → reopen → round 2 check-in) were also exercised end-to-end in headless Chrome against a production build, including the full **Before → After** flow: create from the new template → three opening check-ins → Start after check-in → open phones switch to the after form prefilled → after check-ins → Compare before → after → Present mode → reload persistence → 390 px and 320 px overflow checks (50/50 checks, zero console errors). Screenshots in `docs/screenshots/` come from that run.
 
 ---
 
@@ -241,10 +249,10 @@ This repository is deployed at **[meowd.onrender.com](https://meowd.onrender.com
 | --- | --- | --- |
 | Single Node instance, SQLite file, ephemeral disk | Simplest thing that delivers the full live flow on a free host; boards are ephemeral | Render disk / Postgres; migrate media to S3/R2 + CDN |
 | Host controls unlocked by a browser-held key | No accounts at all for participants or hosts | Magic-link accounts, team workspaces, SSO |
-| 24 h board TTL, no history across rounds | Keeps scope tight and privacy simple | Persist rounds; before/after pulse trends; CSV export |
+| 24 h board TTL, no history across boards | Keeps scope tight and privacy simple; rounds within a board are archived and compared | Persistent workspaces; session-over-session history; CSV export |
 | Preview cache is in-memory | Tokens are disposable; fallback re-resolves | Redis (or signed tokens) when running >1 instance |
 | Captions are not moderated | Private/trusted workshop context; text is baked into the image only, never executed | Report/hide flow, optional profanity filter for public events |
-| No custom branding or prompts library | Four tested templates cover the first use case | Saved prompt library, organiser branding, custom mood packs |
+| No custom branding or prompts library | Five tested templates cover the first use case | Saved prompt library, organiser branding, custom mood packs |
 | Cataas has no SLA and a small, unevenly tagged library | Hand-picked 8-cat pools per mood give a reliable visual match; tag pools remain as fallback. The product degrades gracefully rather than pretending otherwise | Provider abstraction (swap/self-host Cataas), bigger curated cat packs for premium moods |
 
 ---
@@ -253,7 +261,7 @@ This repository is deployed at **[meowd.onrender.com](https://meowd.onrender.com
 
 ## Roadmap
 
-- **Next 30 days:** persistent workspaces, before/after pulse view (opening vs closing check-in), facilitator templates, anonymised mode for sensitive research, CSV/PDF export of the wall, pre-warmed/self-hosted cat rendering pool.
+- **Next 30 days:** persistent workspaces and history across boards (before/after already works within one board), facilitator templates, anonymised mode for sensitive research, CSV/PDF export of the wall, pre-warmed/self-hosted cat rendering pool.
 - **60 days:** Slack / Teams / Miro embeds; shareable recap cards; custom mood packs; AI-generated session recap from captions with a human-in-the-loop review (the LLM summarises what participants wrote; it never invents insight).
 - **90 days:** team analytics over time (engagement, mood shift), SSO, PDPA-aligned retention/DPA documentation, pilot with a UX consultancy or training provider.
 
@@ -266,7 +274,7 @@ This product was built for the Purrfect Pitch exercise with an AI coding agent (
 1. **Research first:** probed the live Cataas API (tag counts, JSON shapes, `/cat/gif` returning 500, unknown tags returning 404, unsafe open tag vocabulary) before choosing the concept and constraints.
 2. **Plan & spec:** wrote the product spec, mood allowlist, architecture and rollout plan before implementation started.
 3. **Constrain the agent:** explicit requirements (no free-form tags, stable cat ids, cache, timeout/fallback, tests) and review of the generated code.
-4. **Validate, don't trust:** strict TypeScript, ESLint, 41 automated tests, a real SSE integration test, an end-to-end headless-Chrome run of the full host/participant flow, and screenshots reviewed for layout on desktop and mobile.
+4. **Validate, don't trust:** strict TypeScript, ESLint, 45 automated tests, a real SSE integration test, an end-to-end headless-Chrome run of the full host/participant flow, and screenshots reviewed for layout on desktop and mobile.
 
 ---
 

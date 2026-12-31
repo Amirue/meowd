@@ -371,6 +371,55 @@ export function createApp(options: AppOptions): AppBundle {
     res.json(board);
   });
 
+  /**
+   * Host-only before/after comparison. Defaults to round 1 (Before) against the
+   * current round (After); `?before=&after=` picks other rounds.
+   */
+  app.get('/api/boards/:code/compare', (req: Request, res: Response) => {
+    const code = requireHost(req, res);
+    if (!code) return;
+    const board = store.getBoard(code, now());
+    if (!board) {
+      res.status(404).json({ error: 'We could not find that board. It may have expired.' });
+      return;
+    }
+
+    const parseRound = (raw: unknown): number | null | undefined => {
+      if (raw === undefined) return undefined;
+      if (typeof raw !== 'string' || !/^[1-9]\d{0,3}$/.test(raw)) return null;
+      return Number(raw);
+    };
+    const beforeParam = parseRound(req.query.before);
+    const afterParam = parseRound(req.query.after);
+    if (beforeParam === null || afterParam === null) {
+      res.status(400).json({ error: 'Round numbers must be positive whole numbers.' });
+      return;
+    }
+
+    const beforeRound = beforeParam ?? 1;
+    const afterRound = afterParam ?? board.round;
+    if (afterRound > board.round) {
+      res.status(400).json({ error: 'That round has not started yet.' });
+      return;
+    }
+    if (beforeRound >= afterRound) {
+      res.status(400).json({
+        error:
+          board.round < 2
+            ? 'There is only one round so far. Start the after check-in first.'
+            : 'Pick two different rounds, with the before round first.',
+      });
+      return;
+    }
+
+    const comparison = store.getComparison(code, beforeRound, afterRound, now());
+    if (!comparison) {
+      res.status(404).json({ error: 'We could not find that board. It may have expired.' });
+      return;
+    }
+    res.json(comparison);
+  });
+
   app.get('/api/boards/:code/events', (req: Request, res: Response) => {
     const code = normalizeCode(req.params.code);
     const board = code ? store.getBoard(code, now()) : undefined;
@@ -459,7 +508,8 @@ export function createApp(options: AppOptions): AppBundle {
     }
     broadcast(board.code, updated.version);
     log('check-in saved', { code: board.code, round: board.round, moodId: input.moodId });
-    const body: SubmitResponse = { participant, board: updated };
+    const previous = store.getPreviousParticipant(board.code, input.token, board.round);
+    const body: SubmitResponse = { participant, board: updated, previous };
     res.status(201).json(body);
   });
 

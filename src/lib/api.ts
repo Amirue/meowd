@@ -1,5 +1,6 @@
 import type { CreateBoardInput, PreviewInput } from '../../shared/schemas.ts';
 import type {
+  BoardComparison,
   CreateBoardResponse,
   PreviewResponse,
   PublicBoard,
@@ -104,5 +105,20 @@ export const api = {
       headers: { 'x-host-key': hostKey },
       body: JSON.stringify({ status }),
     });
+  },
+
+  getComparison(
+    code: string,
+    hostKey: string,
+    rounds: { before?: number; after?: number } = {},
+  ): Promise<BoardComparison> {
+    const query = new URLSearchParams();
+    if (rounds.before !== undefined) query.set('before', String(rounds.before));
+    if (rounds.after !== undefined) query.set('after', String(rounds.after));
+    const queryString = query.toString();
+    return request<BoardComparison>(
+      `/api/boards/${encodeURIComponent(code)}/compare${queryString ? `?${queryString}` : ''}`,
+      { headers: { 'x-host-key': hostKey } },
+    );
   },
 };

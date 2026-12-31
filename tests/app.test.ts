@@ -492,6 +492,196 @@ describe('host controls', () => {
   });
 });
 
+describe('before / after comparison', () => {
+  it('returns the browser’s previous check-in on a later-round submit', async () => {
+    const ctx = setup();
+    const { code, hostKey } = await makeBoard(ctx);
+    const first = await ctx.api
+      .post(`/api/boards/${code}/participants`)
+      .send({ token: TOKEN_A, name: 'Farah', moodId: 'sleepy', caption: 'running on 20% battery' });
+    expect(first.status).toBe(201);
+    expect(first.body.previous).toBeNull();
+
+    await ctx.api
+      .post(`/api/boards/${code}/round`)
+      .set('x-host-key', hostKey)
+      .send({ prompt: 'How are you leaving today?' });
+
+    const second = await ctx.api
+      .post(`/api/boards/${code}/participants`)
+      .send({ token: TOKEN_A, name: 'Farah', moodId: 'happy', caption: 'fully charged' });
+
+    expect(second.status).toBe(201);
+    expect(second.body.previous).toMatchObject({
+      name: 'Farah',
+      moodId: 'sleepy',
+      caption: 'running on 20% battery',
+      imageUrl: first.body.participant.imageUrl,
+    });
+    expect(JSON.stringify(second.body)).not.toContain(TOKEN_A);
+  });
+
+  it('pairs the same person across rounds by browser token and keeps the token private', async () => {
+    const ctx = setup();
+    const { code, hostKey } = await makeBoard(ctx);
+    await ctx.api
+      .post(`/api/boards/${code}/participants`)
+      .send({ token: TOKEN_A, name: 'Farah', moodId: 'sleepy', caption: 'running on 20% battery' });
+    await ctx.api
+      .post(`/api/boards/${code}/participants`)
+      .send({ token: TOKEN_B, name: 'Aiman', moodId: 'excited', caption: 'let’s gooo' });
+    await ctx.api
+      .post(`/api/boards/${code}/participants`)
+      .send({ token: 'client-token-cccc', name: 'Mei', moodId: 'curious', caption: 'here to learn' });
+
+    const next = await ctx.api
+      .post(`/api/boards/${code}/round`)
+      .set('x-host-key', hostKey)
+      .send({ prompt: 'How are you leaving today?' });
+    expect(next.status).toBe(200);
+
+    await ctx.api
+      .post(`/api/boards/${code}/participants`)
+      .send({ token: TOKEN_A, name: 'Farah Z.', moodId: 'happy', caption: 'fully charged' });
+    await ctx.api
+      .post(`/api/boards/${code}/participants`)
+      .send({ token: TOKEN_B, name: 'Aiman', moodId: 'excited', caption: 'still buzzing' });
+    await ctx.api
+      .post(`/api/boards/${code}/participants`)
+      .send({ token: 'client-token-dddd', name: 'Hafiz', moodId: 'chill', caption: 'late joiner' });
+
+    const response = await ctx.api.get(`/api/boards/${code}/compare`).set('x-host-key', hostKey);
+    expect(response.status).toBe(200);
+    expect(response.body.before).toMatchObject({
+      round: 1,
+      prompt: 'How are you arriving today?',
+      count: 3,
+    });
+    expect(response.body.after).toMatchObject({
+      round: 2,
+      prompt: 'How are you leaving today?',
+      count: 3,
+    });
+    expect(response.body.summary).toEqual({
+      matched: 2,
+      shifted: 1,
+      stayed: 1,
+      onlyBefore: 1,
+      onlyAfter: 1,
+    });
+
+    const [farah, aiman, mei, hafiz] = response.body.entries;
+    expect(farah).toMatchObject({
+      name: 'Farah Z.',
+      nameChanged: true,
+      before: { name: 'Farah', moodId: 'sleepy', caption: 'running on 20% battery' },
+      after: { name: 'Farah Z.', moodId: 'happy', caption: 'fully charged' },
+    });
+    expect(farah.before.id).not.toBe(farah.after.id);
+    expect(aiman).toMatchObject({
+      name: 'Aiman',
+      nameChanged: false,
+      before: { moodId: 'excited' },
+      after: { moodId: 'excited' },
+    });
+    expect(mei).toMatchObject({ name: 'Mei', before: { moodId: 'curious' }, after: null });
+    expect(hafiz).toMatchObject({ name: 'Hafiz', before: null, after: { moodId: 'chill' } });
+
+    expect(
+      response.body.pulse.find((entry: { id: string }) => entry.id === 'happy'),
+    ).toEqual({ id: 'happy', before: 0, after: 1 });
+    expect(
+      response.body.pulse.find((entry: { id: string }) => entry.id === 'sleepy'),
+    ).toEqual({ id: 'sleepy', before: 1, after: 0 });
+
+    const raw = JSON.stringify(response.body);
+    expect(raw).not.toContain(TOKEN_A);
+    expect(raw).not.toContain(TOKEN_B);
+    expect(raw).not.toContain('client-token');
+  });
+
+  it('requires the host key and two rounds, and validates round numbers', async () => {
+    const ctx = setup();
+    const { code, hostKey } = await makeBoard(ctx);
+
+    expect((await ctx.api.get(`/api/boards/${code}/compare`)).status).toBe(401);
+
+    const tooEarly = await ctx.api.get(`/api/boards/${code}/compare`).set('x-host-key', hostKey);
+    expect(tooEarly.status).toBe(400);
+    expect(tooEarly.body.error).toMatch(/after check-in/i);
+
+    await ctx.api
+      .post(`/api/boards/${code}/round`)
+      .set('x-host-key', hostKey)
+      .send({ prompt: 'How are you leaving today?' });
+
+    const reversed = await ctx.api
+      .get(`/api/boards/${code}/compare?before=2&after=1`)
+      .set('x-host-key', hostKey);
+    expect(reversed.status).toBe(400);
+    const future = await ctx.api
+      .get(`/api/boards/${code}/compare?after=9`)
+      .set('x-host-key', hostKey);
+    expect(future.status).toBe(400);
+    const nonsense = await ctx.api
+      .get(`/api/boards/${code}/compare?before=abc`)
+      .set('x-host-key', hostKey);
+    expect(nonsense.status).toBe(400);
+
+    const empty = await ctx.api.get(`/api/boards/${code}/compare`).set('x-host-key', hostKey);
+    expect(empty.status).toBe(200);
+    expect(empty.body.summary).toEqual({
+      matched: 0,
+      shifted: 0,
+      stayed: 0,
+      onlyBefore: 0,
+      onlyAfter: 0,
+    });
+    expect(empty.body.entries).toEqual([]);
+  });
+
+  it('keeps a prompt per round and can compare any two earlier rounds', async () => {
+    const ctx = setup();
+    const { code, hostKey } = await makeBoard(ctx, 'Opening question');
+    await ctx.api
+      .post(`/api/boards/${code}/participants`)
+      .send({ token: TOKEN_A, name: 'Farah', moodId: 'sleepy', caption: '' });
+    await ctx.api
+      .post(`/api/boards/${code}/round`)
+      .set('x-host-key', hostKey)
+      .send({ prompt: 'After question' });
+    await ctx.api
+      .post(`/api/boards/${code}/participants`)
+      .send({ token: TOKEN_A, name: 'Farah', moodId: 'chill', caption: '' });
+    await ctx.api
+      .post(`/api/boards/${code}/round`)
+      .set('x-host-key', hostKey)
+      .send({ prompt: 'Third question' });
+
+    const firstTwo = await ctx.api
+      .get(`/api/boards/${code}/compare?before=1&after=2`)
+      .set('x-host-key', hostKey);
+    expect(firstTwo.status).toBe(200);
+    expect(firstTwo.body.before).toMatchObject({
+      round: 1,
+      prompt: 'Opening question',
+      count: 1,
+    });
+    expect(firstTwo.body.after).toMatchObject({
+      round: 2,
+      prompt: 'After question',
+      count: 1,
+    });
+    expect(firstTwo.body.summary).toMatchObject({ matched: 1, shifted: 1, stayed: 0 });
+
+    const latest = await ctx.api.get(`/api/boards/${code}/compare`).set('x-host-key', hostKey);
+    expect(latest.status).toBe(200);
+    expect(latest.body.before.prompt).toBe('Opening question');
+    expect(latest.body.after).toMatchObject({ round: 3, prompt: 'Third question', count: 0 });
+    expect(latest.body.summary).toMatchObject({ matched: 0, onlyBefore: 1 });
+  });
+});
+
 describe('server-sent events', () => {
   it('announces new check-ins to listeners in real time', async () => {
     const ctx = setup();

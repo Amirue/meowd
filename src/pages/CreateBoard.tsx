@@ -76,7 +76,7 @@ export default function CreateBoard() {
                     <button
                       key={template.id}
                       type="button"
-                      className={`template-card${selected ? ' is-selected' : ''}`}
+                      className={`template-card${selected ? ' is-selected' : ''}${template.id === 'beforeafter' ? ' template-card-featured' : ''}`}
                       aria-pressed={selected}
                       onClick={() => chooseTemplate(template.id, template.prompt)}
                     >
@@ -154,8 +154,8 @@ export default function CreateBoard() {
                 and send their cat.
               </li>
               <li>
-                <strong>You read the room.</strong> Start a new prompt whenever you want a fresh
-                round.
+                <strong>You read the room.</strong> Start a new prompt, or run an after check-in and
+                compare the same people.
               </li>
             </ol>
           </aside>

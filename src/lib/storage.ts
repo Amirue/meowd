@@ -1,3 +1,10 @@
+/** The same browser’s check-in from an earlier round, kept for the before/after view. */
+export interface StoredPreviousCheckin {
+  moodId: string;
+  caption: string;
+  imageUrl: string;
+}
+
 export interface StoredCheckin {
   round: number;
   participantId: string;
@@ -5,6 +12,7 @@ export interface StoredCheckin {
   moodId: string;
   caption: string;
   imageUrl: string;
+  previous?: StoredPreviousCheckin;
 }
 
 function read(key: string): string | null {
@@ -70,7 +78,27 @@ export function getStoredCheckin(code: string): StoredCheckin | null {
       typeof parsed.caption === 'string' &&
       typeof parsed.imageUrl === 'string'
     ) {
-      return parsed as StoredCheckin;
+      const previous = parsed.previous as Partial<StoredPreviousCheckin> | undefined;
+      const validPrevious =
+        previous &&
+        typeof previous.moodId === 'string' &&
+        typeof previous.caption === 'string' &&
+        typeof previous.imageUrl === 'string'
+          ? {
+              moodId: previous.moodId,
+              caption: previous.caption,
+              imageUrl: previous.imageUrl,
+            }
+          : undefined;
+      return {
+        round: parsed.round,
+        participantId: parsed.participantId,
+        name: parsed.name,
+        moodId: parsed.moodId,
+        caption: parsed.caption,
+        imageUrl: parsed.imageUrl,
+        ...(validPrevious ? { previous: validPrevious } : {}),
+      };
     }
   } catch {
     // corrupt entry — ignore

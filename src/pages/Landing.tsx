@@ -48,7 +48,7 @@ const FEATURES = [
   },
   {
     title: 'A pulse you can read from the back of the room',
-    body: 'Every card shows up on the wall as it arrives. The room pulse counts which moods are in the room, so you can adjust the pace or run a closing round and compare.',
+    body: 'Every card shows up on the wall as it arrives. The room pulse counts which moods are in the room, so you can adjust the pace. Run a closing check-in and see how each person’s cat changed.',
   },
   {
     title: 'Built for projectors and phones',
@@ -297,8 +297,8 @@ export default function Landing() {
           <article className="room-card room-corporate">
             <h2>For workshops and training rooms</h2>
             <p>
-              Open with a check-in and close with a pulse. Trainers and facilitators see who is
-              following along before the quiz does.
+              Open with a check-in and close with an after check-in. Each person’s two cats sit
+              side by side, so trainers see who is following along before the quiz does.
             </p>
             <ul>
               <li>Workshops, sprints and retrospectives</li>

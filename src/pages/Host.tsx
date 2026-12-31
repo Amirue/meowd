@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import type { FormEvent } from 'react';
+import { AFTER_PROMPT_IDEA, isBeforeAfter, roundLabel } from '../../shared/prompts.ts';
 import { PROMPT_MAX, promptSchema } from '../../shared/schemas.ts';
 import { api, ApiError } from '../lib/api.ts';
 import { getHostKey } from '../lib/storage.ts';
 import { useBoard } from '../lib/useBoard.ts';
 import { BoardView } from '../components/BoardView.tsx';
+import { CompareView } from '../components/CompareView.tsx';
 import { PageCard, SiteFooter, TopBar } from '../components/Chrome.tsx';
 
 type HostAuth = 'checking' | 'ok' | 'invalid';
+type HostView = 'wall' | 'compare';
 
 const PROMPT_IDEAS = [
+  'How are you arriving today?',
+  AFTER_PROMPT_IDEA,
   'How was today’s session?',
   'How confident do you feel now?',
-  'How are you leaving today?',
   'What should we keep doing?',
   'One word for this sprint',
 ];
@@ -26,6 +30,7 @@ export default function Host() {
 
   const [hostKey] = useState(() => navState?.hostKey ?? getHostKey(code) ?? '');
   const [hostAuth, setHostAuth] = useState<HostAuth>(hostKey ? 'checking' : 'invalid');
+  const [view, setView] = useState<HostView>('wall');
   const [panelOpen, setPanelOpen] = useState(false);
   const [newPrompt, setNewPrompt] = useState('');
   const [busy, setBusy] = useState(false);
@@ -98,10 +103,16 @@ export default function Host() {
     noticeTimer.current = window.setTimeout(() => setNotice(null), 5500);
   }
 
+  function suggestedPrompt(): string {
+    if (!board) return 'How was today’s session?';
+    if (isBeforeAfter(board.template)) {
+      return board.round === 1 ? AFTER_PROMPT_IDEA : 'How was today’s session?';
+    }
+    return board.template === 'pulse' ? 'How are you arriving today?' : 'How was today’s session?';
+  }
+
   function openRoundPanel(): void {
-    const suggestion =
-      board?.template === 'pulse' ? 'How are you arriving today?' : 'How was today’s session?';
-    setNewPrompt(suggestion);
+    setNewPrompt(suggestedPrompt());
     setActionError(null);
     setPanelOpen(true);
   }
@@ -117,11 +128,17 @@ export default function Host() {
     setBusy(true);
     setActionError(null);
     try {
+      const wasAfterStart = Boolean(
+        board && isBeforeAfter(board.template) && board.round === 1,
+      );
       const updated = await api.startRound(code, hostKey, parsed.data);
       setBoard(updated);
       setPanelOpen(false);
+      setView('wall');
       showNotice(
-        `Round ${updated.round} is live. The wall starts fresh, and the same link and QR still work.`,
+        wasAfterStart
+          ? 'After check-in is live. Same QR and link. Open “Compare before → after” once cats start landing.'
+          : `Round ${updated.round} is live. The wall starts fresh, and the same link and QR still work.`,
       );
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
@@ -232,6 +249,23 @@ export default function Host() {
     );
   }
 
+  const beforeAfter = isBeforeAfter(board.template);
+  const isAfterStart = beforeAfter && board.round === 1;
+  const compareReady = board.round >= 2;
+  const compareActive = view === 'compare' && compareReady;
+  const primaryIsCompare = beforeAfter && compareReady;
+  const statusLine = beforeAfter
+    ? `${roundLabel(board.template, board.round)} · Round ${board.round} · ${
+        board.status === 'open' ? 'Open for check-ins' : 'Closed'
+      }`
+    : `Round ${board.round} · ${board.status === 'open' ? 'Open for check-ins' : 'Closed'}`;
+
+  const roundHint = isAfterStart
+    ? 'People use the same QR and link. Round 2 opens a fresh wall, and each person’s before and after cats are paired when they check in again.'
+    : beforeAfter
+      ? `Round ${board.round + 1} starts with an empty wall. Compare shows Before against the newest round, and the same QR and link keep working.`
+      : `Round ${board.round + 1} starts with an empty wall. Earlier rounds stay saved and the same QR code and link keep working.`;
+
   const hostSlot = (
     <section className="host-bar" aria-label="Host controls">
       <div className="host-bar-row">
@@ -239,14 +273,40 @@ export default function Host() {
           <p className="host-bar-label">
             Hosting <code className="host-code">{board.code}</code>
           </p>
-          <p className="host-bar-status">
-            Round {board.round} · {board.status === 'open' ? 'Open for check-ins' : 'Closed'}
-          </p>
+          <p className="host-bar-status">{statusLine}</p>
         </div>
         <div className="host-bar-actions">
-          <button type="button" className="btn btn-butter" onClick={openRoundPanel} disabled={busy}>
-            <span aria-hidden="true">＋</span> New prompt
-          </button>
+          {isAfterStart ? (
+            <button type="button" className="btn btn-butter" onClick={openRoundPanel} disabled={busy}>
+              <span aria-hidden="true">＋</span> Start after check-in
+            </button>
+          ) : compareActive ? (
+            <button type="button" className="btn btn-butter" onClick={() => setView('wall')}>
+              ← Back to wall
+            </button>
+          ) : primaryIsCompare ? (
+            <button type="button" className="btn btn-butter" onClick={() => setView('compare')}>
+              Compare before → after
+            </button>
+          ) : null}
+
+          {!isAfterStart && (
+            <button
+              type="button"
+              className={compareActive || primaryIsCompare ? 'btn btn-ghost-light' : 'btn btn-butter'}
+              onClick={openRoundPanel}
+              disabled={busy}
+            >
+              <span aria-hidden="true">＋</span> New prompt
+            </button>
+          )}
+
+          {!beforeAfter && compareReady && !compareActive && (
+            <button type="button" className="btn btn-ghost-light" onClick={() => setView('compare')}>
+              Compare rounds
+            </button>
+          )}
+
           <button
             type="button"
             className="btn btn-ghost-light"
@@ -280,7 +340,7 @@ export default function Host() {
       {panelOpen && (
         <form className="host-round-form" onSubmit={(event) => void handleNewRound(event)} noValidate>
           <label htmlFor="new-prompt" className="field-label">
-            New prompt for round {board.round + 1}
+            {isAfterStart ? 'After check-in prompt' : `New prompt for round ${board.round + 1}`}
           </label>
           <div className="host-round-row">
             <input
@@ -293,7 +353,11 @@ export default function Host() {
               autoComplete="off"
             />
             <button type="submit" className="btn btn-butter" disabled={busy}>
-              {busy ? 'Starting…' : `Start round ${board.round + 1}`}
+              {busy
+                ? 'Starting…'
+                : isAfterStart
+                  ? 'Start after check-in'
+                  : `Start round ${board.round + 1}`}
             </button>
             <button
               type="button"
@@ -316,10 +380,7 @@ export default function Host() {
               </button>
             ))}
           </div>
-          <p className="host-round-hint">
-            Round {board.round + 1} starts with an empty wall. Earlier rounds stay saved and the same
-            QR code and link keep working.
-          </p>
+          <p className="host-round-hint">{roundHint}</p>
         </form>
       )}
     </section>
@@ -329,7 +390,12 @@ export default function Host() {
     <div className={`site host-page${presenting ? ' is-presenting' : ''}`}>
       {topBar}
       <main className="board-main">
-        <BoardView key={board.code} board={board} live={live} hostSlot={hostSlot} />
+        {hostSlot}
+        {compareActive ? (
+          <CompareView board={board} hostKey={hostKey} live={live} />
+        ) : (
+          <BoardView key={board.code} board={board} live={live} hostMode />
+        )}
       </main>
       {presenting && (
         <button

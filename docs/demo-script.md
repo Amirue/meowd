@@ -5,7 +5,7 @@ Print this. Rehearse it twice with a timer. The demo is the most memorable part 
 ## 10 minutes before
 
 - [ ] Open the **live URL** in one browser window on the shared laptop and leave it open (warms up the free Render instance).
-- [ ] On the same laptop, create a **fresh demo board** via **Start a board** → Check-in → *"How are you arriving today?"* → **Create board** → your `/host/XXXXX` screen stays open in tab A.
+- [ ] On the same laptop, create a **fresh demo board** via **Start a board** → **Before → After** (featured card, prompt *"How are you arriving today?"*) → **Create board** → your `/host/XXXXX` screen stays open in tab A. The default Check-in template works too; the Before → After board adds the one-click comparison at 2:40.
 - [ ] Tab B: the landing page. Tab C: `/board/DEMO` (pre-seeded wall, never empty).
 - [ ] Open the **join page** `/j/XXXXX` on your phone using **mobile data** (not the venue Wi-Fi) and leave it on the form; do not submit yet (or submit once to verify and then edit it during the demo).
 - [ ] Scan the QR code on the host screen with your phone's camera — confirm it resolves to the join URL. *(The QR uses `window.location.origin`, so it only works on the deployed HTTPS URL — it will point to `localhost` if you present from a local build.)*
@@ -22,8 +22,8 @@ Print this. Rehearse it twice with a timer. The demo is the most memorable part 
 | 1:10 | Click a **Room pulse** chip (e.g. Confused) → the wall dims everything else and shows "Showing 1 Confused cat of 8". Click **Show all**. | "The pulse is also a filter. Three people said Confused — that's where I'd slow down." | Skip; continue |
 | 1:35 | Click any cat card → **spotlight** opens. Press → once, then Esc. | "One cat, full size, with their caption. Arrow keys browse the wall; Esc closes it." | Skip; continue |
 | 2:00 | Press **F** (or click **Present**) to hide the chrome for a clean projector view; Esc exits. | "For the projector, Present mode strips the controls and leaves the room." | Skip; controls come back with Esc |
-| 2:15 | Back on controls: click **New prompt** → click the idea chip *"How was today's session?"* → **Start round 2**. | "And after the session, the facilitator runs the same check-in with a closing prompt — the wall resets for the new pulse." | Use tab C / screenshots |
-| 2:45 | Ask the panel to check in again for round 2 (or do it from the phone). | "Round 2 — earlier cats are archived, same link." | Skip if short on time |
+| 2:15 | Back on controls: click **Start after check-in** → the closing prompt *"How are you leaving today?"* is prefilled → **Start after check-in**. Hold up your phone: the page you left open has switched to the after form, name, mood and caption still filled in. | "Same board, same QR. After the session it asks the closing question, and anyone who left the page open flips to it without scanning again. Their last answer is already in the form." | If a phone does not switch, scan the same QR again |
+| 2:40 | Ask the panel to check in again (or submit from your phone), then click **Compare before → after**. Point at one pair: opening cat on the left, closing cat on the right, the shift pill, then the before/after room pulse. | "Each person's opening and closing cats, side by side. Not two anonymous polls: the same person, paired by the browser they checked in from. This is the before and after for the whole room, and here is who did not come back." | Use the screenshots or the pre-run board if nobody re-submits |
 | 3:15 | Return to the deck (Slide 6). | "So that's the product. Now — how Cataas actually powers it." | Move on |
 
 ## Reset after the demo (for the next rehearsal)

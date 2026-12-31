@@ -79,7 +79,7 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
 ## 5. User stories & acceptance criteria
 
 ### 5.1 Host
-- **US-H1** As a host, I can create a board by choosing a template (Check-in, Retro, Session pulse, Custom) and confirming or editing the prompt, so I can open a session in seconds.
+- **US-H1** As a host, I can create a board by choosing a template (Check-in, Retro, Session pulse, Custom, Before → After) and confirming or editing the prompt, so I can open a session in seconds.
   - Given valid prompt (3–100 chars), when I click **Create board**, then a board is created with a 5-character code and I land on the host console.
 - **US-H2** As a host, I can see and share a join link + QR code so participants can join immediately.
   - Join URL uses the current origin: `/j/<CODE>`; QR encodes the same URL; a copy button copies it.
@@ -91,6 +91,10 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
   - While closed, new submissions return 409 and the UI explains that the board is closed.
 - **US-H6** As a host, only I can perform host actions.
   - Host routes require a valid `x-host-key`; missing/wrong key → 401. The key is stored in the host's browser and sent in a header, never in a URL.
+- **US-H7** As a host running a training day or workshop, I can run an opening (Before) and closing (After) check-in on the same board, then compare the same person’s two cats side by side.
+  - The Before → After template labels round 1 as Before; **Start after check-in** opens round 2 (After) with the same QR code and link and suggests “How are you leaving today?”.
+  - **Compare before → after** is host-only and pairs entries by the browser token each person checked in from (never by name, never exposing the token). It shows paired cats, the mood shift or “stayed”, a before/after room pulse, and lists for people who answered only before or only after.
+  - Any board with two rounds can open **Compare rounds** for round 1 against the newest round.
 
 ### 5.2 Participant
 - **US-P1** As a participant, I can join a board from my phone in one tap without an account.
@@ -105,6 +109,9 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
   - Re-submitting with the same browser-held token in the same round updates my entry in place, keeping a stable public id. My token is never exposed on public endpoints.
 - **US-P6** As a participant, I get clear feedback after submitting.
   - Success screen shows my cat, a link to the live wall and an "Edit my cat" action.
+- **US-P7** As a returning participant, I can answer a later round without re-entering everything, and I see my own before and after cats.
+  - A page left open on the success screen switches to the new round’s form automatically (SSE/polling), prefilled with my name, mood and caption; a hint reminds me what I answered before.
+  - After I submit the later round, the success screen shows my Before and After cats and the mood shift (or that I stayed in the same mood).
 
 ### 5.3 Evaluation / pitch audience
 - **US-E1** Anyone can try the product immediately via a pre-seeded public demo wall at `/board/DEMO` without creating a board.
@@ -117,11 +124,11 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
 ### 6.1 Board lifecycle
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-1 | Create board with prompt (3–100 chars) and template (`checkin`, `retro`, `pulse`, `custom`) | Must |
+| FR-1 | Create board with prompt (3–100 chars) and template (`checkin`, `retro`, `pulse`, `custom`, `beforeafter`) | Must |
 | FR-2 | Board code: 5 chars from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, unique, case-insensitive lookup | Must |
 | FR-3 | Boards expire after 24 h (DEMO board 7 days); expired boards behave as not found and are purged lazily + hourly | Must |
 | FR-4 | Host key: random 192-bit value, returned once at creation, compared timing-safely | Must |
-| FR-5 | Rounds: `POST /api/boards/:code/round` archives the current round's public view and starts a fresh wall (`round + 1`), status → open | Must |
+| FR-5 | Rounds: `POST /api/boards/:code/round` archives the current round's public view and its prompt (in a `rounds` table), starts a fresh wall (`round + 1`) with the same QR/link, status → open | Must |
 | FR-6 | Status: `POST /api/boards/:code/status` toggles `open` / `closed`; closed boards reject submissions with 409 | Must |
 | FR-7 | Every state change increments `version`, driving SSE invalidation | Must |
 
@@ -163,6 +170,12 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
 | FR-28 | `/media/:file` only accepts `^[a-f0-9]{24}\.(jpg|png|webp|avif|gif|svg)$` inside the media directory | Must |
 | FR-29 | Health endpoints `/healthz` and `/api/health` return `{ ok, service, uptimeSeconds, boards }` | Must |
 | FR-30 | Static React build served by the same service; any non-API GET returns `index.html` (SPA fallback); `index.html` is `no-cache` | Must |
+| FR-31 | Before → After template: round 1 is **Before**, every later round is **After**. Host action **Start after check-in** suggests “How are you leaving today?”; the same QR code and link work for both rounds. Other boards label rounds by number | Must |
+| FR-32 | `GET /api/boards/:code/compare` (host key required) defaults to `before = 1`, `after = current round`; accepts `?before=&after=` for any two rounds with `before < after`. 400 on invalid, same, or future rounds; 401/404 as usual | Must |
+| FR-33 | Comparison pairs participants by `client_token` within the board (never by name); `client_token` never appears in any response. Response: before/after round prompt + count, summary (`matched`, `shifted`, `stayed`, `onlyBefore`, `onlyAfter`), per-mood pulse for each round, and entries (matched first, then before-only, then after-only) with `nameChanged` flag | Must |
+| FR-34 | Submit response includes `previous`: the same browser token’s check-in from the most recent earlier round (or `null`). Used for the participant’s own before/after success view and stored locally | Must |
+| FR-35 | Host Compare view: Before → After title, both prompts with counts, summary stats, two room-pulse rows, paired cards (Before cat, shift or “stayed”, After cat, captions), separate lists for before-only and after-only, footnote that pairing is by browser; loading, empty and error states; live refresh on board `version`; works in Present mode; stacks without horizontal overflow on phones (390 px / 320 px) | Must |
+| FR-36 | Join page follows the board live: when the host starts a later round, an open success/form page switches to the new prompt, prefilled with the participant’s last answers, and shows a hint naming their previous mood | Must |
 
 ---
 
@@ -176,7 +189,7 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
 | **Accessibility** | Keyboard operable, semantic landmarks/labels, visible focus, alt text with mood + caption, `aria-pressed`, `aria-live` for errors/preview, reduced-motion support | Implemented across landing, join, board, host; colour contrast reviewed |
 | **Compatibility** | Current Chrome, Safari, Firefox, Edge; iOS/Android phones; desktop projector view | Modern ES2023, CSS logical/responsive layout, tested in headless Chrome at 1440×1000 and 390×844; no browser-only APIs without fallback (EventSource → polling, localStorage wrapped) |
 | **Observability** | Health check + structured JSON logs for key events | `/healthz`; logs for board created, new round, status change, check-in saved, Cataas failures, unhandled errors |
-| **Maintainability** | Strict TS, lint, tests, docs, small modules | `tsc --noEmit` strict, ESLint 10 + typescript-eslint, 41 Vitest tests, README + PRD + architecture + ADRs |
+| **Maintainability** | Strict TS, lint, tests, docs, small modules | `tsc --noEmit` strict, ESLint 10 + typescript-eslint, 45 Vitest tests, README + PRD + architecture + ADRs |
 | **Deployability** | One command locally; one service on a free host; zero API keys | `npm install && npm run dev`; `npm run build && npm start`; `render.yaml` |
 | **Data lifecycle** | Rooms are ephemeral by design | 24 h TTL; lazy + hourly purge; DEMO reseeded on boot |
 
@@ -212,20 +225,20 @@ Because the MVP is pre-launch, the deck shows a **validation plan** rather than 
 
 **Product change triggers**
 - Completion < 80% → cut steps: caption optional by default, one-tap mood, shuffle tucked behind "another cat".
-- Wall not looked at / pulse ignored → make room-pulse trend the hero, add before/after diff and a shareable recap.
+- Wall not looked at / pulse ignored → make the before/after comparison the hero on the host screen, add a shareable recap.
 - High shuffle rate → lean into delight; low → reduce shuffle prominence.
 
 ---
 
 ## 10. Release scope & roadmap
 
-### Shipped (MVP · 29–30 Dec 2026)
-Landing, create board (4 templates + custom prompt), host console (live wall, QR/join link, new prompt + round archiving, close/reopen), participant flow (name, 8 moods, optional caption, live preview, shuffle, send, edit, success), SSE + polling, room pulse, pre-seeded DEMO board, resilience/placeholder, rate limits, security headers, 41 tests, CI, Render deployment, README/architecture/demo-script/PRD, 12-slide pitch deck.
+### Shipped (MVP · 29–30 Dec 2026, updated 1 Jan 2027)
+Landing, create board from five templates (Check-in, Retro, Session pulse, Custom, Before → After), host console (live wall, QR/join link, new prompt + round archiving with prompts, **Before → After comparison** paired per browser, mood-chip filter, cat spotlight, arrival toast, Present mode, close/reopen), participant flow (name, 8 moods, optional caption, live preview, shuffle, send, edit, success; live switch to the after round with prefilled answers and a personal before/after view), SSE + polling on host and join pages, room pulse, hand-picked cats per mood, pre-seeded DEMO board, resilience/placeholder, rate limits, security headers, 45 tests, CI, Render deployment, README/architecture/demo-script/PRD, 12-slide pitch deck.
 
 ### Next
 | Horizon | Items |
 |---|---|
-| **Now · 30 days** | Before/after pulse in one session (opening vs closing shift), facilitator template library, anonymised mode, PDF/CSV export of the wall, persistent workspaces (Postgres + object storage), self-hosted/pre-warmed cat rendering pool |
+| **Now · 30 days** | Persistent workspaces and history across boards (before/after within one board is shipped), facilitator template library, anonymised mode, PDF/CSV export of the wall, self-hosted/pre-warmed cat rendering pool |
 | **Next · 60 days** | Slack/Teams/Miro embeds, shareable recap cards, custom reviewed mood packs, AI session recap generated from captions with human review |
 | **Later · 90 days** | Team analytics over time, SSO + PDPA-aligned retention/DPA/audit logs, enterprise pilots, provider abstraction (curated cat packs / self-hosted renderer), Playwright E2E in CI, Redis for multi-instance SSE + rate limits |
 
@@ -242,7 +255,7 @@ Landing, create board (4 templates + custom prompt), host console (live wall, QR
 | Rate limit false positive for a room behind one NAT | Medium | Medium | Generous preview limit (150 / 10 min) + 429 with clear message |
 | Host key tied to one browser | Low | Medium | Explicit "Host controls need your key" state + link to public wall; documented; accounts/workspaces are the next step |
 | Scope creep in a 2-day build | Medium | Medium | Non-goals list enforced; features frozen; roadmap holds extras |
-| AI-generated code quality | Medium | High | Written plan + constraints; strict TS + ESLint; 41 tests incl. real SSE test; headless-Chrome E2E; live verification; author owns review |
+| AI-generated code quality | Medium | High | Written plan + constraints; strict TS + ESLint; 45 tests incl. real SSE test; headless-Chrome E2E; live verification; author owns review |
 
 ---
 
@@ -262,3 +275,4 @@ Landing, create board (4 templates + custom prompt), host console (live wall, QR
 |---|---|---|
 | 30 Dec 2026 | 1.0 | MVP live at meowd.onrender.com; repo public; CI green; deck built |
 | 1 Jan 2027 | 1.0.1 | PRD added; deck slide 9 defaults to validation plan until real pilot results are supplied |
+| 1 Jan 2027 | 1.1 | Before → After flow on one board: `beforeafter` template, per-round prompts, host-only comparison paired by browser token, participant auto-switch + personal before/after success view. 45 tests |

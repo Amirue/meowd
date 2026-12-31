@@ -47,6 +47,47 @@ export interface PreviewResponse {
 export interface SubmitResponse {
   participant: PublicParticipant;
   board: PublicBoard;
+  /** The same browser’s check-in from the most recent earlier round, if any. */
+  previous: PublicParticipant | null;
+}
+
+export interface CompareRound {
+  round: number;
+  prompt: string;
+  count: number;
+}
+
+export interface CompareEntry {
+  /** Opaque key for rendering. Never the browser-held client token. */
+  key: string;
+  /** Display name: the after-round name when present, otherwise the before-round name. */
+  name: string;
+  before: PublicParticipant | null;
+  after: PublicParticipant | null;
+  nameChanged: boolean;
+}
+
+export interface MoodShift {
+  id: string;
+  before: number;
+  after: number;
+}
+
+/** Host-only view of two rounds, paired by the browser each person checked in from. */
+export interface BoardComparison {
+  code: string;
+  template: string;
+  before: CompareRound;
+  after: CompareRound;
+  summary: {
+    matched: number;
+    shifted: number;
+    stayed: number;
+    onlyBefore: number;
+    onlyAfter: number;
+  };
+  pulse: MoodShift[];
+  entries: CompareEntry[];
 }
 
 export interface ApiErrorBody {

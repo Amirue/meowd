@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
+import type { MouseEvent as ReactMouseEvent, RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import { getMood, moodLabel } from '../../shared/moods.ts';
+import { roundLabel } from '../../shared/prompts.ts';
 import type { PublicBoard, PublicParticipant } from '../../shared/types.ts';
 import type { LiveStatus } from '../lib/useBoard.ts';
 import { CatCard } from './CatCard.tsx';
@@ -211,14 +212,14 @@ interface Arrival {
 export function BoardView({
   board,
   live,
-  hostSlot,
+  hostMode = false,
 }: {
   board: PublicBoard;
   live: LiveStatus;
-  hostSlot?: ReactNode;
+  hostMode?: boolean;
 }) {
   const joinUrl = `${window.location.origin}/j/${board.code}`;
-  const hostMode = Boolean(hostSlot);
+  const round = roundLabel(board.template, board.round);
   const participants = board.participants;
   const countLabel =
     participants.length === 0
@@ -326,7 +327,6 @@ export function BoardView({
 
   return (
     <>
-      {hostSlot}
       {board.status === 'closed' && (
         <div className="banner banner-closed" role="status">
           <span aria-hidden="true">🌙</span>
@@ -340,7 +340,7 @@ export function BoardView({
         <section className="empty-splash" aria-label="Waiting for check-ins">
           <div className="empty-splash-copy">
             <p className="board-meta">
-              <span>Round {board.round}</span>
+              <span>{round}</span>
               <span className="meta-dot" aria-hidden="true" />
               <span>Waiting for the first cat</span>
               <span className="meta-dot" aria-hidden="true" />
@@ -366,7 +366,7 @@ export function BoardView({
           <section className="board-head">
             <div className="board-headline">
               <p className="board-meta">
-                <span>Round {board.round}</span>
+                <span>{round}</span>
                 <span className="meta-dot" aria-hidden="true" />
                 <span>{countLabel}</span>
                 <span className="meta-dot" aria-hidden="true" />
