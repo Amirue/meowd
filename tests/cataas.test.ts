@@ -106,7 +106,7 @@ describe('CataasClient.resolveMoodCat', () => {
     expect(first.searchParams.has('fontSize')).toBe(false);
   });
 
-  it('shuffles pinned cats without immediately repeating the cat it just served', async () => {
+  it('cycles through every pinned cat for a mood before repeating one', async () => {
     pinRandom();
     const cats = moodCats('happy');
     const { impl } = mockFetch((url) => {
@@ -116,11 +116,19 @@ describe('CataasClient.resolveMoodCat', () => {
     });
     const cataas = client(impl);
 
-    const first = await cataas.resolveMoodCat('happy', 'hi');
-    const second = await cataas.resolveMoodCat('happy', 'hi');
+    const served: string[] = [];
+    for (let i = 0; i < cats.length; i += 1) {
+      const result = await cataas.resolveMoodCat('happy', 'hi');
+      served.push(result?.usedTag ?? '');
+    }
 
-    expect(first?.usedTag).toBe(cats[0]);
-    expect(second?.usedTag).toBe(cats[1]);
+    // Eight people in the same mood each get a different pinned cat.
+    expect(served).toEqual([...cats]);
+    expect(new Set(served).size).toBe(cats.length);
+
+    // The ninth starts the cycle again from the first cat.
+    const ninth = await cataas.resolveMoodCat('happy', 'hi');
+    expect(ninth?.usedTag).toBe(cats[0]);
   });
 
   it('moves to the next pinned cat when one returns a 4xx', async () => {

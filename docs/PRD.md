@@ -105,7 +105,7 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
 - **US-P3** As a participant, I can add an optional caption (≤ 60 chars) that appears printed on my cat.
   - Caption is normalised (whitespace collapsed, trimmed), control characters rejected; if the caption changed after preview, the final cat is re-resolved with the final caption before saving.
 - **US-P4** As a participant, I can shuffle to get a different cat for the same mood before I submit.
-  - Each shuffle requests a new preview; rapid clicks ignore stale responses; previews are rate-limited per IP.
+  - Each shuffle requests a new preview; rapid clicks ignore stale responses; previews are rate-limited per IP. Successive requests for a mood walk its 8 hand-picked cats in a cycle with a random start, so everyone in one mood sees all 8 before any repeat; captions keep the cards distinct when a cat comes round again.
 - **US-P5** As a participant, I can edit my check-in before the board closes.
   - Re-submitting with the same browser-held token in the same round updates my entry in place, keeping a stable public id. My token is never exposed on public endpoints.
 - **US-P6** As a participant, I get clear feedback after submitting.
@@ -136,7 +136,7 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
 ### 6.2 Check-in flow & Cataas integration
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-8 | Mood catalogue: 8 fixed moods, each mapped server-side to 8 hand-picked Cataas cat IDs (tried first, shuffled) and an allowlisted tag pool + fallback tag (Happy: 8 cats, `happy`→`cute`; Excited: `excited`→`silly`; Curious: `curious`→`thinking`; Chill: `chill`→`relaxed`; Sleepy: `sleepy`→`tired`; Confused: `confused`→`derp`; Grumpy: `grumpy`→`angry`; Overwhelmed: `screaming`→`shocked`) | Must |
+| FR-8 | Mood catalogue: 8 fixed moods, each mapped server-side to 8 hand-picked Cataas cat IDs (tried first, served in a per-mood cycle with a random start: all 8 before any repeat) and an allowlisted tag pool + fallback tag (Happy: 8 cats, `happy`→`cute`; Excited: `excited`→`silly`; Curious: `curious`→`thinking`; Chill: `chill`→`relaxed`; Sleepy: `sleepy`→`tired`; Confused: `confused`→`derp`; Grumpy: `grumpy`→`angry`; Overwhelmed: `screaming`→`shocked`) | Must |
 | FR-9 | Clients never send tags or cat ids; mood id validated by enum; `/api/tags` never exposed | Must |
 | FR-10 | Rendering uses `GET /cat/{id or tag}[/says/{text}]?json=true&width=640&height=640&fit=cover&position=center` (+ `font`, `fontSize`, `fontColor`, `fontBackground` when a caption exists); returns `id` + rendered `url`. Hand-picked cat IDs are requested first; tags only as fallback | Must |
 | FR-11 | Rendered images are downloaded once, stored under a content-hash filename (`/media/<sha1>.<ext>`), served with immutable cache headers | Must |

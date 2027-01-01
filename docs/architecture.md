@@ -84,8 +84,8 @@ Browser ── POST /api/previews { moodId, caption } ──► app
   rate limit (per IP, 150 / 10 min)
   validate with Zod (moodId ∈ allowlist; caption ≤ 60; control chars rejected)
   cataas.resolveMoodCat(moodId, caption):
-      step 1 — hand-picked cats: pick up to 2 distinct ids from mood.catIds
-               (shuffled, never the cat this mood served last time):
+      step 1 — hand-picked cats: pick the next 2 ids in this mood's cycle
+               (random start per mood, then walks all 8 before wrapping; last served cat kept in memory):
         GET {base}/cat/{id}[/says/{encodedCaption}]?json=true&width=640&height=640&fit=cover&position=center
              [&font=Impact&fontSize=40&fontColor=white&fontBackground=%23000000]   (timeout 3.5s)
         validate { id, url } and that url starts with base URL
@@ -215,7 +215,7 @@ The API accepts `?before=&after=` for any two rounds (default 1 vs current). Unk
 
 | Layer | Tool | What is verified |
 | --- | --- | --- |
-| Cataas client | Vitest + mocked `fetch` | encoding, empty captions, pinned-cat-first selection, shuffle not repeating the last cat, next pinned cat on 4xx, fallback-tag pools, primary-tag retry on 5xx, timeouts, hostile metadata, non-image responses |
+| Cataas client | Vitest + mocked `fetch` | encoding, empty captions, pinned-cat-first selection, all 8 pinned cats cycling before a repeat, next pinned cat on 4xx, fallback-tag pools, primary-tag retry on 5xx, timeouts, hostile metadata, non-image responses |
 | Media store | Vitest + temp dir | deterministic cache keys, lookup, traversal rejection, SVG escaping/wrapping |
 | Rate limiter | Vitest + fake clock | limit, `retryAfter`, window recovery, per-key isolation |
 | Demo seeding | Vitest + fake Cataas | two-round DEMO story (same five tokens; 5 paired, 3 shifted, 2 stayed), prompts per round, placeholder fallback for both rounds, idempotent re-seed |

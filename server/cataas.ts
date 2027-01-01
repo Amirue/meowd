@@ -58,9 +58,9 @@ function sleep(ms: number): Promise<void> {
  * - The mood catalogue (shared/moods.ts) is the only source of cat ids and
  *   tags. No user-supplied tag ever reaches Cataas.
  * - Each mood first tries its hand-picked `catIds`, so the cat visibly matches
- *   the mood. The pinned id is shuffled (and never the one just served) so
- *   "Shuffle cat" varies. If those fail, we fall back to the allowlisted tag
- *   pools below.
+ *   the mood. Pinned cats are served in a cycle with a random start per mood,
+ *   so a room sees all 8 before any repeats and "Shuffle cat" moves to the next
+ *   one. If those fail, we fall back to the allowlisted tag pools below.
  * - `json=true` gives us the cat id plus the exact rendered image URL, which
  *   we persist so a participant's cat is stable across refreshes and viewers.
  * - Each tag is tried once (with one quick retry for the primary tag), then the
@@ -72,7 +72,7 @@ export class CataasClient implements CataasLike {
   private readonly jsonTimeoutMs: number;
   private readonly imageTimeoutMs: number;
   private readonly fetchImpl: typeof fetch;
-  /** Last pinned cat served per mood, so a shuffle doesn't repeat it. */
+  /** Last pinned cat served per mood; the next pick continues after it. */
   private readonly lastPinnedByMood = new Map<string, string>();
 
   constructor(options: CataasOptions = {}) {
@@ -122,19 +122,22 @@ export class CataasClient implements CataasLike {
   }
 
   /**
-   * Up to two distinct pinned cat ids, chosen at random and skipping the cat
-   * this mood served last time. Bounded so a Cataas outage stays fast before
-   * we drop through to the tag pools.
+   * Up to two distinct pinned cat ids: the next cats in this mood's cycle.
+   * The cycle starts at a random cat the first time a mood is used, then walks
+   * through all 8 before wrapping, so 20–30 people in one mood get all 8 cats
+   * before anyone sees a repeat (captions still make their cards unique).
+   * Bounded to two attempts so a Cataas outage stays fast before falling
+   * through to the tag pools.
    */
   private pickPinnedCats(moodId: string, catIds: readonly string[]): string[] {
     const last = this.lastPinnedByMood.get(moodId);
-    const withoutLast = catIds.filter((id) => id !== last);
-    const pool = [...(withoutLast.length > 0 ? withoutLast : catIds)];
+    const lastIndex = last ? catIds.indexOf(last) : -1;
+    const start =
+      lastIndex >= 0 ? lastIndex + 1 : Math.floor(Math.random() * catIds.length);
+    const wanted = Math.min(PINNED_ATTEMPTS, catIds.length);
     const picks: string[] = [];
-    const wanted = Math.min(PINNED_ATTEMPTS, pool.length);
-    while (picks.length < wanted) {
-      const index = Math.floor(Math.random() * pool.length);
-      picks.push(pool.splice(index, 1)[0] as string);
+    for (let offset = 0; offset < wanted; offset += 1) {
+      picks.push(catIds[(start + offset) % catIds.length] as string);
     }
     return picks;
   }
