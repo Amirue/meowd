@@ -10,15 +10,21 @@ permissions: {}
 
 concurrency:
   group: keepalive
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   ping:
-    name: Ping Meowd health endpoint
+    name: Keep Meowd warm
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 360
     steps:
-      - name: Ping /healthz
+      - name: Ping /healthz every 4 minutes for about 5h50m
         run: |
-          curl -fsS --max-time 90 --retry 3 --retry-delay 10 --retry-all-errors https://meowd.onrender.com/healthz
-          echo
+          # Each run pings for ~5h50m so the app stays warm even if the next
+          # scheduled trigger is delayed. A newer run cancels the old one.
+          for i in $(seq 1 88); do
+            echo "ping $i at $(date -u +%FT%TZ)"
+            curl -fsS --max-time 90 --retry 3 --retry-delay 10 --retry-all-errors https://meowd.onrender.com/healthz || true
+            echo
+            if [ "$i" -lt 88 ]; then sleep 240; fi
+          done
