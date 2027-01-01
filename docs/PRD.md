@@ -93,8 +93,9 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
   - Host routes require a valid `x-host-key`; missing/wrong key → 401. The key is stored in the host's browser and sent in a header, never in a URL.
 - **US-H7** As a host running a training day or workshop, I can run an opening (Before) and closing (After) check-in on the same board, then compare the same person’s two cats side by side.
   - The Before → After template labels round 1 as Before; **Start after check-in** opens round 2 (After) with the same QR code and link and suggests “How are you leaving today?”.
-  - **Compare before → after** is host-only and pairs entries by the browser token each person checked in from (never by name, never exposing the token). It shows paired cats, the mood shift or “stayed”, a before/after room pulse, and lists for people who answered only before or only after.
-  - Any board with two rounds can open **Compare rounds** for round 1 against the newest round.
+  - The comparison pairs entries by the browser token each person checked in from (never by name, never exposing the token). It shows paired cats, the mood shift or “stayed”, a before/after room pulse, and lists for people who answered only before or only after.
+  - The host console offers **Compare before → after** in its host bar. Any board with two rounds can open **Compare rounds** for round 1 against the newest round.
+  - The same read-only comparison is on the public live board (`/board/:code`): from round 2 an **After wall / Before → After** switch (or **Wall / Compare rounds** on other boards) toggles without a host key, and `?view=compare` is a shareable deep link. The wall itself still shows only the current round.
 
 ### 5.2 Participant
 - **US-P1** As a participant, I can join a board from my phone in one tap without an account.
@@ -114,7 +115,7 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
   - After I submit the later round, the success screen shows my Before and After cats and the mood shift (or that I stayed in the same mood).
 
 ### 5.3 Evaluation / pitch audience
-- **US-E1** Anyone can try the product immediately via a pre-seeded public demo wall at `/board/DEMO` without creating a board.
+- **US-E1** Anyone can try the product immediately via a pre-seeded public demo wall at `/board/DEMO` without creating a board — now a complete two-round story (five people before, the same five after) with the comparison at `/board/DEMO?view=compare`.
 - **US-E2** A reviewer can understand the product, the engineering decisions and the trade-offs from the repository alone (README, PRD, architecture, tests, screenshots, CI) and from the pitch deck.
 
 ---
@@ -156,7 +157,7 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
 ### 6.4 Demo & host experience
 | ID | Requirement | Priority |
 |---|---|---|
-| FR-21 | `DEMO` board is recreated on every boot with 5 seeded check-ins (Farah/Sleepy, Aiman/Excited, Mei/Curious, Hafiz/Chill, Priya/Overwhelmed), resolved in parallel | Must |
+| FR-21 | `DEMO` board is recreated on every boot as a two-round `beforeafter` board with the same five tokens in both rounds: Before (Farah/Sleepy, Aiman/Excited, Mei/Curious, Hafiz/Chill, Priya/Overwhelmed) and After (Farah/Happy, Aiman/Excited, Mei/Happy, Hafiz/Chill, Priya/Chill) — 5 paired, 3 shifted, 2 stayed; all 10 cats resolve in parallel; round 2 is the default wall | Must |
 | FR-22 | Host console unlocks only with a valid host key; shows new-prompt form (round N+1, suggestion based on template) and close/reopen control | Must |
 | FR-23 | Public board view is shareable (host can open `/board/:code` on a projector without host key) | Must |
 | FR-24 | Landing page: value proposition, how it works, live demo collage from DEMO board, join-with-code, Cataas explainer, CTA | Should |
@@ -171,10 +172,11 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
 | FR-29 | Health endpoints `/healthz` and `/api/health` return `{ ok, service, uptimeSeconds, boards }` | Must |
 | FR-30 | Static React build served by the same service; any non-API GET returns `index.html` (SPA fallback); `index.html` is `no-cache` | Must |
 | FR-31 | Before → After template: round 1 is **Before**, every later round is **After**. Host action **Start after check-in** suggests “How are you leaving today?”; the same QR code and link work for both rounds. Other boards label rounds by number | Must |
-| FR-32 | `GET /api/boards/:code/compare` (host key required) defaults to `before = 1`, `after = current round`; accepts `?before=&after=` for any two rounds with `before < after`. 400 on invalid, same, or future rounds; 401/404 as usual | Must |
+| FR-32 | `GET /api/boards/:code/compare` is public and read-only (no host key; 404 for unknown/expired boards), defaults to `before = 1`, `after = current round`; accepts `?before=&after=` for any two rounds with `before < after`. 400 on invalid, same, or future rounds | Must |
 | FR-33 | Comparison pairs participants by `client_token` within the board (never by name); `client_token` never appears in any response. Response: before/after round prompt + count, summary (`matched`, `shifted`, `stayed`, `onlyBefore`, `onlyAfter`), per-mood pulse for each round, and entries (matched first, then before-only, then after-only) with `nameChanged` flag | Must |
 | FR-34 | Submit response includes `previous`: the same browser token’s check-in from the most recent earlier round (or `null`). Used for the participant’s own before/after success view and stored locally | Must |
-| FR-35 | Host Compare view: Before → After title, both prompts with counts, summary stats, two room-pulse rows, paired cards (Before cat, shift or “stayed”, After cat, captions), separate lists for before-only and after-only, footnote that pairing is by browser; loading, empty and error states; live refresh on board `version`; works in Present mode; stacks without horizontal overflow on phones (390 px / 320 px) | Must |
+| FR-35 | Compare view (host and public board share one component): Before → After title, both prompts with counts, summary stats, two room-pulse rows, paired cards (Before cat, shift or "stayed", After cat, captions), separate lists for before-only and after-only, footnote that pairing is by browser; loading, empty and error states; live refresh on board `version`; works in host Present mode; stacks without horizontal overflow on phones (390 px / 320 px) | Must |
+| FR-37 | Public board (`/board/:code`) shows an **After wall / Before → After** switch (or **Wall / Compare rounds** for other templates) whenever `round >= 2`; the choice is reflected in the URL as `?view=compare` (replace navigation) so it survives reload and can be shared; `?view=compare` on a one-round board falls back to the wall; the switch is keyboard-operable and `aria-pressed` | Must |
 | FR-36 | Join page follows the board live: when the host starts a later round, an open success/form page switches to the new prompt, prefilled with the participant’s last answers, and shows a hint naming their previous mood | Must |
 
 ---
@@ -199,7 +201,7 @@ Meowd is a live, cat-powered mood check-in board for workshops, user interviews 
 
 - **Stack:** React 19 + TypeScript + Vite 8 + React Router 7 + `qrcode`; Node 24 native TypeScript + Express 5 + Zod 4; SQLite via `node:sqlite`; SSE; Vitest + Supertest; GitHub Actions; Render.
 - **Runtime shape:** one Node service serves REST API, SSE stream, `/media/*` cache and the React build.
-- **Data:** `boards` (code, host_key, prompt, template, round, status, version, created_at, expires_at) and `participants` (board_id, client_token, round, public_id, name, mood_id, caption, cat_id, image_url, source_url, created_at, updated_at) with PK `(board_id, client_token, round)`.
+- **Data:** `boards` (code, host_key, prompt, template, round, status, version, created_at, expires_at), `participants` (board_id, client_token, round, public_id, name, mood_id, caption, cat_id, image_url, source_url, created_at, updated_at) with PK `(board_id, client_token, round)`, and `rounds` (board_id, round, prompt, created_at) with PK `(board_id, round)`. The comparison joins `participants` for two rounds by `client_token` server-side and returns only public ids.
 - **Cataas client:** isolated behind `CataasLike`, injected fake in tests, strict validation, bounded attempts.
 - **Full detail & decisions:** see [architecture.md](architecture.md) (request flows, failure-mode matrix, ADR table, scaling path).
 
@@ -233,7 +235,7 @@ Because the MVP is pre-launch, the deck shows a **validation plan** rather than 
 ## 10. Release scope & roadmap
 
 ### Shipped (MVP · 29–30 Dec 2026, updated 1 Jan 2027)
-Landing, create board from five templates (Check-in, Retro, Session pulse, Custom, Before → After), host console (live wall, QR/join link, new prompt + round archiving with prompts, **Before → After comparison** paired per browser, mood-chip filter, cat spotlight, arrival toast, Present mode, close/reopen), participant flow (name, 8 moods, optional caption, live preview, shuffle, send, edit, success; live switch to the after round with prefilled answers and a personal before/after view), SSE + polling on host and join pages, room pulse, hand-picked cats per mood, pre-seeded DEMO board, resilience/placeholder, rate limits, security headers, 45 tests, CI, Render deployment, README/architecture/demo-script/PRD, 12-slide pitch deck.
+Landing, create board from five templates (Check-in, Retro, Session pulse, Custom, Before → After), host console (live wall, QR/join link, new prompt + round archiving with prompts, **Before → After comparison** paired per browser, mood-chip filter, cat spotlight, arrival toast, Present mode, close/reopen), participant flow (name, 8 moods, optional caption, live preview, shuffle, send, edit, success; live switch to the after round with prefilled answers and a personal before/after view), SSE + polling on host, join and public board pages, room pulse, hand-picked cats per mood, **read-only comparison on the public live board** (`?view=compare`), pre-seeded two-round DEMO story (5 paired, 3 shifted, 2 stayed), resilience/placeholder, rate limits, security headers, 45 tests, CI, Render deployment, README/architecture/demo-script/PRD, 12-slide pitch deck.
 
 ### Next
 | Horizon | Items |
@@ -275,4 +277,5 @@ Landing, create board from five templates (Check-in, Retro, Session pulse, Custo
 |---|---|---|
 | 30 Dec 2026 | 1.0 | MVP live at meowd.onrender.com; repo public; CI green; deck built |
 | 1 Jan 2027 | 1.0.1 | PRD added; deck slide 9 defaults to validation plan until real pilot results are supplied |
-| 1 Jan 2027 | 1.1 | Before → After flow on one board: `beforeafter` template, per-round prompts, host-only comparison paired by browser token, participant auto-switch + personal before/after success view. 45 tests |
+| 1 Jan 2027 | 1.1 | Before → After flow on one board: `beforeafter` template, per-round prompts, comparison paired by browser token, participant auto-switch + personal before/after success view. 45 tests |
+| 1 Jan 2027 | 1.2 | Comparison readable on the public live board (After wall / Before → After switch, `?view=compare` deep link); compare endpoint public and read-only; DEMO seeds a paired two-round story (5 people, 3 shifted, 2 stayed) |

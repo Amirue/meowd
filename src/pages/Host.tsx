@@ -392,7 +392,7 @@ export default function Host() {
       <main className="board-main">
         {hostSlot}
         {compareActive ? (
-          <CompareView board={board} hostKey={hostKey} live={live} />
+          <CompareView board={board} live={live} />
         ) : (
           <BoardView key={board.code} board={board} live={live} hostMode />
         )}

@@ -550,7 +550,7 @@ describe('before / after comparison', () => {
       .post(`/api/boards/${code}/participants`)
       .send({ token: 'client-token-dddd', name: 'Hafiz', moodId: 'chill', caption: 'late joiner' });
 
-    const response = await ctx.api.get(`/api/boards/${code}/compare`).set('x-host-key', hostKey);
+    const response = await ctx.api.get(`/api/boards/${code}/compare`);
     expect(response.status).toBe(200);
     expect(response.body.before).toMatchObject({
       round: 1,
@@ -598,37 +598,40 @@ describe('before / after comparison', () => {
     expect(raw).not.toContain(TOKEN_A);
     expect(raw).not.toContain(TOKEN_B);
     expect(raw).not.toContain('client-token');
+
+    // The public wall itself still shows only the current round; only the
+    // read-only comparison joins the two rounds.
+    const publicBoard = await ctx.api.get(`/api/boards/${code}`);
+    expect(publicBoard.body.round).toBe(2);
+    expect(publicBoard.body.participants.map((p: { name: string }) => p.name)).toEqual([
+      'Farah Z.',
+      'Aiman',
+      'Hafiz',
+    ]);
   });
 
-  it('requires the host key and two rounds, and validates round numbers', async () => {
+  it('is readable without a host key, and validates rounds', async () => {
     const ctx = setup();
     const { code, hostKey } = await makeBoard(ctx);
 
-    expect((await ctx.api.get(`/api/boards/${code}/compare`)).status).toBe(401);
-
-    const tooEarly = await ctx.api.get(`/api/boards/${code}/compare`).set('x-host-key', hostKey);
+    const tooEarly = await ctx.api.get(`/api/boards/${code}/compare`);
     expect(tooEarly.status).toBe(400);
     expect(tooEarly.body.error).toMatch(/after check-in/i);
+    expect((await ctx.api.get('/api/boards/ZZZZZ/compare')).status).toBe(404);
 
     await ctx.api
       .post(`/api/boards/${code}/round`)
       .set('x-host-key', hostKey)
       .send({ prompt: 'How are you leaving today?' });
 
-    const reversed = await ctx.api
-      .get(`/api/boards/${code}/compare?before=2&after=1`)
-      .set('x-host-key', hostKey);
+    const reversed = await ctx.api.get(`/api/boards/${code}/compare?before=2&after=1`);
     expect(reversed.status).toBe(400);
-    const future = await ctx.api
-      .get(`/api/boards/${code}/compare?after=9`)
-      .set('x-host-key', hostKey);
+    const future = await ctx.api.get(`/api/boards/${code}/compare?after=9`);
     expect(future.status).toBe(400);
-    const nonsense = await ctx.api
-      .get(`/api/boards/${code}/compare?before=abc`)
-      .set('x-host-key', hostKey);
+    const nonsense = await ctx.api.get(`/api/boards/${code}/compare?before=abc`);
     expect(nonsense.status).toBe(400);
 
-    const empty = await ctx.api.get(`/api/boards/${code}/compare`).set('x-host-key', hostKey);
+    const empty = await ctx.api.get(`/api/boards/${code}/compare`);
     expect(empty.status).toBe(200);
     expect(empty.body.summary).toEqual({
       matched: 0,
@@ -658,9 +661,7 @@ describe('before / after comparison', () => {
       .set('x-host-key', hostKey)
       .send({ prompt: 'Third question' });
 
-    const firstTwo = await ctx.api
-      .get(`/api/boards/${code}/compare?before=1&after=2`)
-      .set('x-host-key', hostKey);
+    const firstTwo = await ctx.api.get(`/api/boards/${code}/compare?before=1&after=2`);
     expect(firstTwo.status).toBe(200);
     expect(firstTwo.body.before).toMatchObject({
       round: 1,
@@ -674,7 +675,7 @@ describe('before / after comparison', () => {
     });
     expect(firstTwo.body.summary).toMatchObject({ matched: 1, shifted: 1, stayed: 0 });
 
-    const latest = await ctx.api.get(`/api/boards/${code}/compare`).set('x-host-key', hostKey);
+    const latest = await ctx.api.get(`/api/boards/${code}/compare`);
     expect(latest.status).toBe(200);
     expect(latest.body.before.prompt).toBe('Opening question');
     expect(latest.body.after).toMatchObject({ round: 3, prompt: 'Third question', count: 0 });

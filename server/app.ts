@@ -372,14 +372,14 @@ export function createApp(options: AppOptions): AppBundle {
   });
 
   /**
-   * Host-only before/after comparison. Defaults to round 1 (Before) against the
-   * current round (After); `?before=&after=` picks other rounds.
+   * Read-only before/after comparison, available to anyone with the board link
+   * (the same audience as the public wall). Defaults to round 1 against the
+   * current round; `?before=&after=` picks other rounds. Never returns tokens.
    */
   app.get('/api/boards/:code/compare', (req: Request, res: Response) => {
-    const code = requireHost(req, res);
-    if (!code) return;
-    const board = store.getBoard(code, now());
-    if (!board) {
+    const code = normalizeCode(req.params.code);
+    const board = code ? store.getBoard(code, now()) : undefined;
+    if (!board || !code) {
       res.status(404).json({ error: 'We could not find that board. It may have expired.' });
       return;
     }

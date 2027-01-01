@@ -109,7 +109,6 @@ export const api = {
 
   getComparison(
     code: string,
-    hostKey: string,
     rounds: { before?: number; after?: number } = {},
   ): Promise<BoardComparison> {
     const query = new URLSearchParams();
@@ -118,7 +117,6 @@ export const api = {
     const queryString = query.toString();
     return request<BoardComparison>(
       `/api/boards/${encodeURIComponent(code)}/compare${queryString ? `?${queryString}` : ''}`,
-      { headers: { 'x-host-key': hostKey } },
     );
   },
 };

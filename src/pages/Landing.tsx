@@ -188,7 +188,10 @@ export default function Landing() {
             </form>
 
             <p className="hero-note">
-              No sign-up for you or your audience. Works in any phone browser.
+              No sign-up for you or your audience. Works in any phone browser.{' '}
+              <Link to="/board/DEMO?view=compare" className="hero-demo-link">
+                See a before → after demo
+              </Link>
             </p>
           </div>
 

@@ -127,11 +127,9 @@ function CompareSkeleton() {
 
 export function CompareView({
   board,
-  hostKey,
   live,
 }: {
   board: PublicBoard;
-  hostKey: string;
   live: LiveStatus;
 }) {
   const [comparison, setComparison] = useState<BoardComparison | null>(null);
@@ -146,7 +144,7 @@ export function CompareView({
     setLoading(true);
     setError(null);
     api
-      .getComparison(board.code, hostKey, { before: beforeRound, after: afterRound })
+      .getComparison(board.code, { before: beforeRound, after: afterRound })
       .then((data) => {
         if (!cancelled) setComparison(data);
       })
@@ -164,7 +162,7 @@ export function CompareView({
     return () => {
       cancelled = true;
     };
-  }, [board.code, hostKey, beforeRound, afterRound, board.version, attempt]);
+  }, [board.code, beforeRound, afterRound, board.version, attempt]);
 
   if (error) {
     return (

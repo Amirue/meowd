@@ -4,7 +4,7 @@
 
 Meowd is a live, cat-powered check-in board for workshops, user interviews and retrospectives. The facilitator opens a board and shares a link or QR code; participants pick the cat that matches how they feel, add a short caption, and watch themselves appear on the shared wall in real time — every cat generated and captioned by the [Cataas](https://cataas.com) API.
 
-For training days and workshops, the **Before → After** flow runs an opening and a closing check-in on the same board, then pairs each person’s two cats side by side so the facilitator can see how the same room moved.
+For training days and workshops, the **Before → After** flow runs an opening and a closing check-in on the same board, then pairs each person’s two cats side by side so the facilitator can see how the same room moved. The comparison is read-only and opens from the public board link too, so the same view works on a projector without host controls.
 
 Built by **Muhammad Amiruddin Bin Zulkifli** for the Netizen eXperience *Purrfect Pitch*.
 
@@ -25,6 +25,10 @@ Built by **Muhammad Amiruddin Bin Zulkifli** for the Netizen eXperience *Purrfec
 | Before → After comparison (host) | Same person, before and after (phone) |
 | --- | --- |
 | ![Host comparing the same people's before and after cats](docs/screenshots/host-compare.png) | ![A participant seeing their before and after cats](docs/screenshots/join-shift-mobile.png) |
+
+| Public board comparison (no host key needed) |
+| --- |
+| ![The public DEMO board's Before → After view with five paired people](docs/screenshots/board-demo-compare.png) |
 
 ---
 
@@ -47,10 +51,11 @@ The first five minutes of a workshop, user interview or retrospective are the mo
 - Landing page with a live demo wall and "join with a code".
 - Create a board from five prompt templates: Check-in, Retro, Session pulse, Custom, **Before → After**.
 - Host console: big-screen wall, QR + join link with copy button, **mood-chip filter** (click a pulse chip to spotlight that mood; hover to preview), **cat spotlight** (click any card for a large view; ← → browse matching cats, Esc closes), **Just in** badge + arrival toast for live check-ins, **Present mode** (the Present button or `F` hides the chrome for a projector; `Esc` exits), **New prompt** with prompt idea chips (starts a fresh round, archives earlier cats), **Close / Reopen board**, and a full-width scan-to-join splash while the wall is empty.
-- **Before → After** (one board, two rounds): pick the Before → After template, run the opening check-in, then **Start after check-in** with the same QR code and link. Phones still open on the success screen switch to the after prompt on their own, prefilled from that person’s first answer. The host’s **Compare before → after** view pairs each person’s opening and closing cat side by side, labels the mood shift (or “stayed”), shows a before/after room pulse, and lists who answered only before or only after. Any board with two rounds gets **Compare rounds** too.
+- **Before → After** (one board, two rounds): pick the Before → After template, run the opening check-in, then **Start after check-in** with the same QR code and link. Phones still open on the success screen switch to the after prompt on their own, prefilled from that person’s first answer. The comparison pairs each person’s opening and closing cat side by side, labels the mood shift (or “stayed”), shows a before/after room pulse, and lists who answered only before or only after.
+- **The comparison is on the public live board too.** From round 2, `/board/:code` shows an **After wall / Before → After** switch (any two-round board gets **Wall / Compare rounds**). It is read-only, needs no host key, updates live, and `?view=compare` is a shareable deep link. The host console has the same view as **Compare before → after** in its host bar.
 - Participant flow: name → mood (8 options) → optional caption → live Cataas preview → shuffle → send → success screen with **Edit my cat**. In a later round the success screen shows that person’s before and after cats together.
-- Live updates over Server-Sent Events with automatic polling fallback — on the wall and on the participant’s phone, so a new round reaches open tabs.
-- Pre-seeded `DEMO` board (five check-ins) that is recreated on every boot, so the wall is never empty when someone opens `/board/DEMO`.
+- Live updates over Server-Sent Events with automatic polling fallback — on the wall, the comparison and the participant’s phone, so a new round reaches open tabs.
+- Pre-seeded `DEMO` board with a complete two-round story: the same five people check in before a session (round 1) and again after it (round 2, the default wall) — five paired cats, three mood shifts and two who stayed. `/board/DEMO` opens the after wall and `/board/DEMO?view=compare` opens the comparison. Recreated on every boot, so it is never empty.
 - Graceful degradation when Cataas is slow or down: hand-picked cats per mood, timeouts, one retry, a tested fallback tag per mood, server-side image cache, and a hand-drawn SVG placeholder as the last resort.
 
 **Deliberately out of scope for the MVP** (see [Roadmap](#roadmap)): accounts, persistent team workspaces, analytics over time, custom mood packs, Slack/Teams/Miro embeds, native apps, billing.
@@ -159,13 +164,13 @@ Product requirements, personas, acceptance criteria and the validation plan live
 | `GET` | `/api/boards/:code/host` | Same, requires `x-host-key` (unlocks host console) |
 | `POST` | `/api/boards/:code/round` | Host only: `{ prompt }` → new round, fresh wall, earlier rounds and their prompts archived |
 | `POST` | `/api/boards/:code/status` | Host only: `{ status: "open" \| "closed" }` |
-| `GET` | `/api/boards/:code/compare` | Host only: before/after comparison (`?before=&after=`, defaults to round 1 vs the current round). Pairs each person’s two rounds by browser token, never returns the token |
+| `GET` | `/api/boards/:code/compare` | Read-only before/after comparison for anyone with the board link (`?before=&after=`, defaults to round 1 vs the current round; 400 for invalid / same / future rounds). Pairs each person’s two rounds by browser token, never returns the token |
 | `GET` | `/api/boards/:code/events` | SSE stream: `hello` then `board-updated` events |
 | `POST` | `/api/previews` | `{ moodId, caption }` → `{ previewToken, imageUrl, ... }` (rate-limited) |
 | `POST` | `/api/boards/:code/participants` | `{ token, name, moodId, caption, previewToken? }` → upsert check-in; the response also includes `previous`, that browser’s check-in from the most recent earlier round |
 | `GET` | `/media/:file` | Cached rendered cat / placeholder image (immutable cache headers) |
 
-**Privacy & safety notes:** the client-held `token` is never returned on public endpoints (only a separate random public participant id is); before/after pairs are matched by that token on the server, and the comparison endpoint requires the host key. Host actions require the per-board `hostKey`; all text is trimmed, control-character checked and length-limited (name ≤ 24, caption ≤ 60, prompt ≤ 100); previews are rate-limited per IP (150 / 10 min by default — enough for a room of ~50 sharing one venue Wi-Fi IP); no cookies, no accounts, no third-party scripts. Boards expire after 24 hours.
+**Privacy & safety notes:** the client-held `token` is never returned on public endpoints (only a separate random public participant id is); before/after pairs are matched by that token on the server, and the comparison response uses only random public ids. The comparison is readable by anyone with the board link, the same audience as the public wall, and shows only the two rounds being compared. Host actions (unlock host console, start a round, close/reopen) still require the per-board `hostKey`; all text is trimmed, control-character checked and length-limited (name ≤ 24, caption ≤ 60, prompt ≤ 100); previews are rate-limited per IP (150 / 10 min by default — enough for a room of ~50 sharing one venue Wi-Fi IP); no cookies, no accounts, no third-party scripts. Boards expire after 24 hours.
 
 The one deliberate omission: **host authorisation for the host console is a per-board key stored in the browser**, not a user account. That keeps the MVP account-free; team workspaces + SSO are the natural next step.
 
@@ -187,7 +192,7 @@ npm run build      # builds the React client into dist/client
 npm start          # serves API + client on http://localhost:3000 (respects PORT)
 ```
 
-The `DEMO` board seeds in the background on boot (5 real Cataas check-ins, or SVG placeholders if Cataas is unavailable).
+The `DEMO` board seeds in the background on boot (two rounds: 5 before + 5 after check-ins from the same five browsers, 10 real Cataas renders, or SVG placeholders if Cataas is unavailable).
 
 ### Environment variables (all optional)
 
@@ -217,10 +222,10 @@ What's covered:
 - **Cataas client** (`tests/cataas.test.ts`): caption encoding, empty captions, JSON metadata handling, pinned-cat-first selection, shuffle not repeating the last cat, next pinned cat on 4xx, fallback tag pools when pinned cats fail, primary-tag retry on 5xx, immediate fallback on 404, all-fail → `null`, untrusted metadata host rejection, non-image responses, unknown mood rejection.
 - **Media store** (`tests/media.test.ts`): content-addressed caching, path-traversal rejection, SVG placeholder escaping and caption wrapping.
 - **Rate limiter** (`tests/rateLimit.test.ts`): sliding window behaviour and recovery.
-- **Demo seeding** (`tests/demo.test.ts`): five ordered real-cat check-ins, placeholder fallback when Cataas is down, and idempotent re-seeding of the DEMO board.
-- **API integration** (`tests/app.test.ts`): board creation/validation/expiry, preview → submit reuse of preview token, caption-change re-resolution, editing with a stable public id, token privacy, mood counts, host auth, close/reopen, new-round archiving, Cataas-down placeholder submissions, rate limiting, malformed JSON; **before/after comparison** (pairing the same browser across rounds, mood shift and stay counts, one-sided lists, name changes, host-key requirement, round validation, prompt history per round, `previous` in the submit response, no token leakage); and a real **SSE** test that opens the event stream, submits a check-in, and asserts the `board-updated` frame arrives.
+- **Demo seeding** (`tests/demo.test.ts`): two-round DEMO story with the same five people in both rounds (5 paired, 3 shifted, 2 stayed), prompts for both rounds, placeholder fallback for both rounds when Cataas is down, and idempotent re-seeding of the DEMO board.
+- **API integration** (`tests/app.test.ts`): board creation/validation/expiry, preview → submit reuse of preview token, caption-change re-resolution, editing with a stable public id, token privacy, mood counts, host auth, close/reopen, new-round archiving, Cataas-down placeholder submissions, rate limiting, malformed JSON; **before/after comparison** (pairing the same browser across rounds, mood shift and stay counts, one-sided lists, name changes, readable without a host key, round validation, prompt history per round, public board still only shows the current round, `previous` in the submit response, no token leakage); and a real **SSE** test that opens the event stream, submits a check-in, and asserts the `board-updated` frame arrives.
 
-The UI flows (create → join on a mobile viewport → shuffle → submit → host live update → new round → close → reopen → round 2 check-in) were also exercised end-to-end in headless Chrome against a production build, including the full **Before → After** flow: create from the new template → three opening check-ins → Start after check-in → open phones switch to the after form prefilled → after check-ins → Compare before → after → Present mode → reload persistence → 390 px and 320 px overflow checks (50/50 checks, zero console errors). Screenshots in `docs/screenshots/` come from that run.
+The UI flows (create → join on a mobile viewport → shuffle → submit → host live update → new round → close → reopen → round 2 check-in) were also exercised end-to-end in headless Chrome against a production build, including the full **Before → After** flow: create from the new template → three opening check-ins → Start after check-in → open phones switch to the after form prefilled → after check-ins → host Compare view → Present mode → public board **After wall / Before → After** switch without a host key → `?view=compare` reload and mobile check → DEMO two-round comparison → 390 px and 320 px overflow checks (66/66 checks, zero console errors). Screenshots in `docs/screenshots/` come from that run.
 
 ---
 

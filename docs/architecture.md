@@ -68,7 +68,7 @@ rounds (
 
 Key points
 
-- **Rounds archive by key, not by delete.** Starting a new round increments `boards.round` and writes the new prompt into `rounds`; public reads only ever filter `participants.round = boards.round`. Earlier rounds stay in SQLite and are read **host-only** by the before/after comparison (paired by `client_token` for the same board).
+- **Rounds archive by key, not by delete.** Starting a new round increments `boards.round` and writes the new prompt into `rounds`; public reads only ever filter `participants.round = boards.round`. Earlier rounds stay in SQLite and are read by the read-only before/after comparison (paired by `client_token` for the same board); the public board API itself still returns only the current round, and the comparison view is public like the wall.
 - **The client token is never exposed.** A browser can edit only its own check-in in the current round by presenting the token it generated. Public board payloads expose only `public_id`; the comparison response uses random public ids as keys and never returns `client_token`. A participant’s own earlier check-in comes back as `previous` only on their authenticated-by-token submit.
 - **`version` is the change signal.** Every mutation (create, submit/update, new round, status) bumps it. SSE sends just `{ version }`; clients refetch `GET /api/boards/:code` when the version differs from what they have. That keeps the realtime protocol tiny and avoids duplicating serialisation logic.
 - **Expiry is lazy + periodic.** Reads treat expired rows as missing and delete them; a background interval also purges expired boards hourly.
@@ -145,7 +145,7 @@ SSE is one-way (server → client), which is all the wall needs. Polling is a ge
 
 ### 3.4 Host actions
 
-All host routes (`GET /host`, `POST /round`, `POST /status`, `GET /compare`) require `x-host-key`. `Store.verifyHost` compares the key with `crypto.timingSafeEqual`. The key is generated at board creation, returned once, stored in the host browser's `localStorage` keyed by board code, and passed from `/new` to `/host/:code` via router state (never in the URL query).
+All host action routes (`GET /host`, `POST /round`, `POST /status`) require `x-host-key`. `Store.verifyHost` compares the key with `crypto.timingSafeEqual`. The key is generated at board creation, returned once, stored in the host browser's `localStorage` keyed by board code, and passed from `/new` to `/host/:code` via router state (never in the URL query). The read-only comparison (`GET /compare`) does not need the host key: it is part of the public board experience.
 
 ### 3.5 Before → After flow (one board, two rounds)
 
@@ -154,7 +154,8 @@ Before → After template: round 1 = Before, later rounds = After
   host clicks "Start after check-in" → POST /round { prompt } (suggested: "How are you leaving today?")
   rounds table records the new prompt; same QR + link keep working
   open participant pages refresh via SSE → show the after form, prefilled from localStorage
-  host opens Compare before → after → GET /api/boards/:code/compare (x-host-key)
+  host opens Compare before → after, OR anyone opens /board/CODE → "Before → After" switch
+    (/?view=compare deep link) → GET /api/boards/:code/compare   [public, read-only, no host key]
       Store.getComparison(code, before=1, after=current):
         read participants WHERE round IN (before, after) ORDER BY created_at, rowid
         group by client_token (server-side only)
@@ -163,11 +164,13 @@ Before → After template: round 1 = Before, later rounds = After
         summary: matched, shifted (mood differs), stayed, onlyBefore, onlyAfter
         pulse: per-mood counts for each round
       response never includes client_token
-  CompareView renders: prompts, stats, two pulse rows, paired cards, one-sided lists;
-  refetches whenever board.version changes (live arrivals)
+  CompareView (shared by host page and public board) renders: prompts, stats, two pulse rows,
+  paired cards, one-sided lists; refetches whenever board.version changes (live arrivals)
+  Public board keeps the wall as the default; ?view=compare only changes the view, and
+  ?view=compare on a one-round board falls back to the wall.
 ```
 
-The API accepts `?before=&after=` for any two rounds (default 1 vs current). `after > board.round` or `before >= after` → 400. Pairing is by browser token, not name: honest about device switches, and no names are used to guess identity.
+The API accepts `?before=&after=` for any two rounds (default 1 vs current). Unknown/expired board → 404; `after > board.round` or `before >= after` (including a board with only one round) → 400. Pairing is by browser token, not name: honest about device switches, and no names are used to guess identity. The seed board (`DEMO`) runs this same path: two rounds, the same five tokens, 5 matched / 3 shifted / 2 stayed.
 
 ---
 
@@ -199,7 +202,7 @@ The API accepts `?before=&after=` for any two rounds (default 1 vs current). `af
 - **Tag injection:** impossible by construction — the browser sends a mood id validated against `z.enum(MOOD_IDS)`; the server owns the cat-id and tag mapping. Cataas's open tag list is never sent to the browser.
 - **Media serving:** `/media/:file` only accepts `^[a-f0-9]{24}\.(jpg|png|webp|avif|gif|svg)$` and joins inside the media directory; path traversal attempts return 404.
 - **Host key:** random 192-bit value, timing-safe comparison, not in URLs, not in public payloads.
-- **Participant identity:** no accounts, no emails, no cookies. A random browser-held token edits one check-in and lets the server pair that browser’s rounds for the host-only comparison; public ids are independent random hex. Comparisons are never derived from names, and `client_token` never leaves the server.
+- **Participant identity:** no accounts, no emails, no cookies. A random browser-held token edits one check-in and lets the server pair that browser's rounds for the comparison; public ids are independent random hex. Comparisons are never derived from names, and `client_token` never leaves the server. The comparison is readable by anyone with the board link (same audience as the wall) and covers only the two rounds it joins; the public board payload itself still contains only the current round.
 - **Headers:** `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: SAMEORIGIN`, `Permissions-Policy` denies camera/mic/geo; `x-powered-by` disabled.
 - **Request limits:** JSON body limit 16 kb; rate limits on board creation, previews, submissions. `trust proxy` = 1 so Render's `X-Forwarded-For` gives the real client IP.
 - **Data lifecycle:** boards expire after 24 h; SQLite rows + cached images are removed lazily/hourly; nothing is shared with third parties except the caption and the server-chosen cat id/tag sent to Cataas for rendering (no names are sent to Cataas).
@@ -215,10 +218,10 @@ The API accepts `?before=&after=` for any two rounds (default 1 vs current). `af
 | Cataas client | Vitest + mocked `fetch` | encoding, empty captions, pinned-cat-first selection, shuffle not repeating the last cat, next pinned cat on 4xx, fallback-tag pools, primary-tag retry on 5xx, timeouts, hostile metadata, non-image responses |
 | Media store | Vitest + temp dir | deterministic cache keys, lookup, traversal rejection, SVG escaping/wrapping |
 | Rate limiter | Vitest + fake clock | limit, `retryAfter`, window recovery, per-key isolation |
-| Demo seeding | Vitest + fake Cataas | five ordered check-ins, placeholder fallback, idempotent re-seed |
-| API | Supertest against `createApp` with `:memory:` SQLite + fake Cataas | creation/validation/expiry, preview → submit reuse, edit semantics, token privacy, mood counts, host auth, close/reopen, round archiving + prompt history, placeholder fallback, rate limiting, malformed JSON, before/after pairing (shifted/stayed/one-sided, name change, token never exposed, round validation, `previous` on submit) |
+| Demo seeding | Vitest + fake Cataas | two-round DEMO story (same five tokens; 5 paired, 3 shifted, 2 stayed), prompts per round, placeholder fallback for both rounds, idempotent re-seed |
+| API | Supertest against `createApp` with `:memory:` SQLite + fake Cataas | creation/validation/expiry, preview → submit reuse, edit semantics, token privacy, mood counts, host auth, close/reopen, round archiving + prompt history, placeholder fallback, rate limiting, malformed JSON, before/after pairing (shifted/stayed/one-sided, name change, token never exposed, public access without host key, round validation, prompt history, public board still current-round only, `previous` on submit) |
 | SSE | Real HTTP server + `fetch` stream reader | `event: hello`, then `board-updated` after a submit |
-| UI / E2E | Headless Chrome (Puppeteer script) against the production build | landing → create → host → mobile join → preview → shuffle → submit → host live update → new round → close → closed join page → reopen → round 2 prefill + submit; host filter/spotlight/present suite; Before → After suite: create from template → opening check-ins → Start after check-in → open phones switch + prefill → after check-ins → Compare view (pairs, shifts, pulse, one-sided) → Present mode → reload persistence → 390 px / 320 px overflow checks; desktop + mobile screenshots |
+| UI / E2E | Headless Chrome (Puppeteer script) against the production build | landing → create → host → mobile join → preview → shuffle → submit → host live update → new round → close → closed join page → reopen → round 2 prefill + submit; host filter/spotlight/present suite; Before → After suite (66 checks): create from template → opening check-ins → Start after check-in → open phones switch + prefill → after check-ins → host Compare view (pairs, shifts, pulse, one-sided) → Present mode → reload persistence → public board After wall / Before → After switch without host key + `?view=compare` reload/deep link → DEMO two-round comparison → 390 px / 320 px overflow checks; desktop + mobile screenshots |
 
 `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` run in GitHub Actions on every push/PR.
 
@@ -245,7 +248,7 @@ The API accepts `?before=&after=` for any two rounds (default 1 vs current). `af
 
 1. **Persistent data:** Postgres for boards/participants, S3-compatible storage + CDN for media, Redis for preview tokens and rate limits. Two stateless Node instances behind the host's load balancer; SSE fan-out via Postgres `LISTEN/NOTIFY` or Redis pub/sub.
 2. **Accounts & workspaces:** magic-link auth for hosts, organisation workspaces, roles, SSO/SAML for enterprises, audit logs, retention controls.
-3. **Session history:** before vs after already works within one board (host-only, paired by browser token); next is storing rounds across boards/sessions, exporting CSV/PDF, and a shareable recap link with the wall as an image.
+3. **Session history:** before vs after already works within one board (read-only on the public board too, paired by browser token); next is storing rounds across boards/sessions, exporting CSV/PDF, and a shareable recap link with the wall as an image.
 4. **Integrations:** Slack/Teams bot ("start a check-in"), Miro/FigJam embed, Google Slides add-on, QR in presentation software.
 5. **AI layer:** LLM-generated recap from captions and mood shifts, strictly grounded in participant text and reviewed/edited by the facilitator; sentiment clustering only on anonymised data.
 6. **Reliability:** provider abstraction (Cataas / self-hosted / curated cat packs), health metrics, synthetic monitoring, error tracking.

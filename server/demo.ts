@@ -5,8 +5,10 @@ import { fallbackSvg, type MediaStore } from './media.ts';
 import type { PublicBoard } from '../shared/types.ts';
 
 export const DEMO_PROMPT = 'How are you arriving today?';
+export const DEMO_AFTER_PROMPT = 'How are you leaving today?';
 
-const DEMO_CHECKINS = [
+/** The same five people check in before a session and again after it. */
+const DEMO_BEFORE = [
   { name: 'Farah', moodId: 'sleepy', caption: 'running on 20% battery' },
   { name: 'Aiman', moodId: 'excited', caption: 'let’s gooo' },
   { name: 'Mei', moodId: 'curious', caption: 'here to learn everything' },
@@ -14,12 +16,43 @@ const DEMO_CHECKINS = [
   { name: 'Priya', moodId: 'overwhelmed', caption: 'five meetings before lunch' },
 ] as const;
 
+const DEMO_AFTER = [
+  { name: 'Farah', moodId: 'happy', caption: 'fully charged' },
+  { name: 'Aiman', moodId: 'excited', caption: 'still buzzing' },
+  { name: 'Mei', moodId: 'happy', caption: 'that clicked' },
+  { name: 'Hafiz', moodId: 'chill', caption: 'second coffee, all good' },
+  { name: 'Priya', moodId: 'chill', caption: 'lunch helped' },
+] as const;
+
+interface DemoCheckin {
+  round: 1 | 2;
+  /** Same token across rounds so the public comparison pairs each person. */
+  token: string;
+  name: string;
+  moodId: string;
+  caption: string;
+}
+
+const DEMO_CHECKINS: DemoCheckin[] = [
+  ...DEMO_BEFORE.map((entry, index) => ({
+    round: 1 as const,
+    token: `demo-seed-${index + 1}`,
+    ...entry,
+  })),
+  ...DEMO_AFTER.map((entry, index) => ({
+    round: 2 as const,
+    token: `demo-seed-${index + 1}`,
+    ...entry,
+  })),
+];
+
 const DEMO_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * Recreates the public DEMO board with a handful of real Cataas-generated
- * check-ins. Runs in the background on boot so the server starts instantly;
- * if Cataas is down, placeholder cats fill the wall instead.
+ * Recreates the public DEMO board with a small, complete Before → After story:
+ * five people check in before a session (round 1) and again after it (round 2,
+ * the current wall), paired by the same browser token. Runs in the background on
+ * boot; if Cataas is down, placeholder cats fill both rounds instead.
  */
 export async function seedDemoBoard(input: {
   store: Store;
@@ -38,13 +71,13 @@ export async function seedDemoBoard(input: {
     code: DEMO_CODE,
     hostKey,
     prompt: DEMO_PROMPT,
-    template: 'checkin',
+    template: 'beforeafter',
     now: base,
     ttlMs: DEMO_TTL_MS,
   });
 
-  // Resolve all five cats in parallel so the demo wall fills in ~3 s instead of
-  // waiting for five sequential Cataas round-trips; then insert in display order.
+  // Resolve all ten cats in parallel so the demo wall fills in seconds instead
+  // of waiting for ten sequential Cataas round-trips; then insert in order.
   const prepared = await Promise.all(
     DEMO_CHECKINS.map(async (entry) => {
       try {
@@ -76,15 +109,19 @@ export async function seedDemoBoard(input: {
     }),
   );
 
-  for (let index = 0; index < prepared.length; index += 1) {
-    const item = prepared[index];
-    if (!item) continue;
+  let afterRoundStarted = false;
+  for (const item of prepared) {
     const { entry } = item;
+    if (entry.round === 2 && !afterRoundStarted) {
+      const next = store.nextRound(DEMO_CODE, DEMO_AFTER_PROMPT, now());
+      afterRoundStarted = true;
+      if (next) onChange?.(next.version);
+    }
 
     store.upsertParticipant({
       boardId: DEMO_CODE,
-      clientToken: `demo-seed-${index + 1}`,
-      round: 1,
+      clientToken: entry.token,
+      round: entry.round,
       publicId: generatePublicId(),
       name: entry.name,
       moodId: entry.moodId,
