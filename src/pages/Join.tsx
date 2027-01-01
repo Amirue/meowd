@@ -230,7 +230,7 @@ export default function Join() {
         </TopBar>
         <PageCard emoji="🙀" title="No live board with that code">
           <p className="message-body">
-            Nothing matches <code>{code || '—'}</code>. Check the code on the host’s screen, or ask
+            Nothing matches <code>{code || '…'}</code>. Check the code on the host’s screen, or ask
             them for a fresh link.
           </p>
           <Link to="/" className="btn btn-ink">

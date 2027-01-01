@@ -101,7 +101,7 @@ export function getStoredCheckin(code: string): StoredCheckin | null {
       };
     }
   } catch {
-    // corrupt entry — ignore
+    // corrupt entry, ignore
   }
   return null;
 }

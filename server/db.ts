@@ -73,7 +73,7 @@ function toPublicParticipant(row: ParticipantRow): PublicParticipant {
 }
 
 /**
- * SQLite persistence via Node's built-in `node:sqlite` — no native build step,
+ * SQLite persistence via Node's built-in `node:sqlite`: no native build step,
  * one file, synchronous queries (fine at workshop scale).
  */
 export class Store {
@@ -164,7 +164,7 @@ export class Store {
     }
   }
 
-  /** True when the code exists at all — including expired rows not yet purged. */
+  /** True when the code exists at all, including expired rows not yet purged. */
   hasBoard(code: string): boolean {
     const row = this.db.prepare('SELECT 1 AS present FROM boards WHERE code = ?').get(code);
     return row !== undefined;

@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 
-/** No I, O, 0 or 1 — easier to read out loud and type on a phone. */
+/** No I, O, 0 or 1: easier to read out loud and type on a phone. */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 export const BOARD_CODE_LENGTH = 5;

@@ -6,9 +6,9 @@
  * always look like the mood they're tagged with. So we never accept a tag
  * from the browser. Each mood instead maps to:
  *
- *   1. `catIds` — hand-picked Cataas cats that visibly look like the mood
+ *   1. `catIds`: hand-picked Cataas cats that visibly look like the mood
  *      (server-side allowlist; tried first, shuffled so "Shuffle cat" varies).
- *   2. `tag` / `fallbackTag` — allowlisted tag pools used only if the pinned
+ *   2. `tag` / `fallbackTag`: allowlisted tag pools used only if the pinned
  *      cats are unavailable.
  *
  * Every pinned cat was checked live against `/cat/{id}/says/{text}?json=true`

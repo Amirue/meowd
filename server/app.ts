@@ -216,7 +216,7 @@ export function createApp(options: AppOptions): AppBundle {
 
   /**
    * Resolve a mood + caption into a ready-to-serve cat card. Never throws for
-   * Cataas problems — falls back to an SVG illustration so a submission always
+   * Cataas problems: falls back to an SVG illustration so a submission always
    * succeeds.
    */
   async function createCatCard(
@@ -258,7 +258,7 @@ export function createApp(options: AppOptions): AppBundle {
         fallback: true,
         createdAt: now(),
       };
-      log('cataas unavailable — served placeholder', { moodId });
+      log('cataas unavailable: served placeholder', { moodId });
     }
 
     const previewToken = randomBytes(18).toString('base64url');

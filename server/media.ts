@@ -29,7 +29,7 @@ const MEDIA_FILE_PATTERN = /^[a-f0-9]{24}\.[a-z0-9]{3,4}$/;
  *
  * Filenames are derived from a hash of the upstream source URL, so they can be
  * cached forever by browsers and a repeated cat never costs another Cataas
- * round-trip. On Render's free tier the disk is ephemeral — acceptable because
+ * round-trip. On Render's free tier the disk is ephemeral, acceptable because
  * boards themselves are ephemeral (24h TTL); the cache simply warms again.
  */
 export class MediaStore {

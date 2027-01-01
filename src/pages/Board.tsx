@@ -59,7 +59,7 @@ export default function Board() {
         ) : notFound ? (
           <PageCard emoji="🙀" title="We can’t find that board">
             <p className="message-body">
-              The code <code>{code || '—'}</code> doesn’t match a live board. Boards expire 24 hours
+              The code <code>{code || '…'}</code> doesn’t match a live board. Boards expire 24 hours
               after they open.
             </p>
             <Link to="/" className="btn btn-ink">

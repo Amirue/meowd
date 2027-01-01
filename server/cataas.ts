@@ -39,7 +39,7 @@ class CataasHttpError extends Error {
   }
 }
 
-/** 4xx (except 429) means "this tag/cat won't work" — retrying the same tag won't help. */
+/** 4xx (except 429) means "this tag/cat won't work"; retrying the same tag won't help. */
 function isWorthRetrying(error: unknown): boolean {
   if (error instanceof CataasHttpError) {
     return error.status >= 500 || error.status === 429;
@@ -99,7 +99,7 @@ export class CataasClient implements CataasLike {
       }
     }
 
-    // 2) Allowlisted tag pools — only reached when the pinned cats failed.
+    // 2) Allowlisted tag pools: only reached when the pinned cats failed.
     const tags = [mood.tag, mood.fallbackTag].filter((tag, index, all) => all.indexOf(tag) === index);
 
     for (let index = 0; index < tags.length; index += 1) {

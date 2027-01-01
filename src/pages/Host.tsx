@@ -88,7 +88,7 @@ export default function Host() {
         if (err instanceof ApiError && (err.status === 401 || err.status === 403 || err.status === 404)) {
           setHostAuth('invalid');
         } else {
-          // Network wobble — let the host try actions; the error will surface there.
+          // Network wobble: let the host try actions; the error will surface there.
           setHostAuth('ok');
         }
       });
@@ -224,7 +224,7 @@ export default function Host() {
         {topBar}
         <PageCard emoji="🙀" title="We can’t find that board">
           <p className="message-body">
-            The code <code>{code || '—'}</code> doesn’t match a live board. Boards expire 24 hours
+            The code <code>{code || '…'}</code> doesn’t match a live board. Boards expire 24 hours
             after they open.
           </p>
           <Link to="/new" className="btn btn-ink">
